@@ -74,7 +74,6 @@ class CreateXEngineShopifyShops < XEngine::Core::Database::Migration
     create_table table_name, **table_options do |t|
       # Store identity
       t.string  :name
-      t.integer :store_type
       t.string  :myshopify_domain, null: false, index: {
         unique: true,
         name: "idx_xe_shopify_shops_unique_domain"
