@@ -2,12 +2,12 @@
 ################################################################
 ################################################################
 ##   ________  ________  ________  ________  ___  ___  ________ _________        ________  ________  ___       ___       _______   ________ _________  ___  ________  ________      
-##  |\   __  \|\   __  \|\   __  \|\   ___ \|\  \|\  \|\   ____\\___   ___\     |\   ____\|\   __  \|\  \     |\  \     |\  ___ \ |\   ____\\___   ___\\  \|\   __  \|\   ___  \    
-##  \ \  \|\  \ \  \|\  \ \  \|\  \ \  \_|\ \ \  \\\  \ \  \___\|___ \  \_|     \ \  \___|\ \  \|\  \ \  \    \ \  \    \ \   __/|\ \  \___\|___ \  \_\ \  \ \  \|\  \ \  \\ \  \   
-##   \ \   ____\ \   _  _\ \  \\\  \ \  \ \\ \ \  \\\  \ \  \       \ \  \       \ \  \    \ \  \\\  \ \  \    \ \  \    \ \  \_|/_\ \  \       \ \  \ \ \  \ \  \\\  \ \  \\ \  \  
-##    \ \  \___|\ \  \\  \\ \  \\\  \ \  \_\\ \ \  \\\  \ \  \____   \ \  \       \ \  \____\ \  \\\  \ \  \____\ \  \____\ \  \_|\ \ \  \____   \ \  \ \ \  \ \  \\\  \ \  \\ \  \ 
-##     \ \__\    \ \__\\ _\\ \_______\ \_______\ \_______\ \_______\  \ \__\       \ \_______\ \_______\ \_______\ \_______\ \_______\ \_______\  \ \__\ \ \__\ \_______\ \__\\ \__\
-##      \|__|     \|__|\|__|\|_______|\|_______|\|_______|\|_______|   \|__|        \|_______|\|_______|\|_______|\|_______|\|_______|\|_______|   \|__|  \|__|\|_______|\|__| \|__|                                      
+##  |\\   __  \\|\\   __  \\|\\   __  \\|\\   ___ \\|\\  \\|\\  \\|\\   ____\\\\___   ___\\     |\\   ____\\|\\   __  \\|\\  \\     |\\  \\     |\\  ___ \\ |\\   ____\\\\___   ___\\\\  \\|\\   __  \\|\\   ___  \\    
+##  \\ \\  \\|\\  \\ \\  \\|\\  \\ \\  \\|\\  \\ \\  \\_|\\ \\ \\  \\\\\\  \\ \\  \\___\\|___ \\  \\_|     \\ \\  \\___|\\ \\  \\|\\  \\ \\  \\    \\ \\  \\    \\ \\   __/|\\ \\  \\___\\|___ \\  \\_\\ \\  \\ \\  \\|\\  \\ \\  \\\\ \\  \\   
+##   \\ \\   ____\\ \\   _  _\\ \\  \\\\  \\ \\  \\ \\\\ \\ \\  \\\\\\  \\ \\  \\       \\ \\  \\       \\ \\  \\    \\ \\  \\\\\\  \\ \\  \\    \\ \\  \\    \\ \\  \\_|/_\\ \\  \\       \\ \\  \\ \\ \\  \\ \\  \\\\\\  \\ \\  \\\\\\  \\  \\   
+##    \\ \\  \\___\\ \\  \\\\  \\\\ \\  \\\\  \\ \\  \\_\\ \\ \\  \\\\\\  \\ \\  \\____   \\ \\  \\       \\ \\  \\____\\ \\  \\\\\\  \\ \\  \\____\\ \\  \\\\  \\\\ \\ \\  \\  \\  \\____   \\ \\  \\ \\ \\  \\ \\  \\\\\\  \\ \\  \\\\\\  \\  \\   
+##     \\ \\__\\    \\ \\__\\ _\\ \\_______\\ \\_______\\ \\_______\\ \\ \\_______\\  \\ \\__\\ \\ \\__\\ \\_______\\ \\_______\\ \\_______\\ \\_______\\ \\_______\\ \\__\\ \\__\\_______\\ \\__\\\\ \\__\\
+##      \\|__|     \\|__|\\|__|\\|_______|\\|_______|\\|_______|\\|_______|   \\|__|        \\|_______|\\|_______|\\|_______|\\|_______|\\|_______|\\|_______|\\|_______|   \\|__|  \\|__|\\|_______|\\|__| \\|__|
 ## --
 ##  RPECK 11/02/2024 - ProductCollection Option object
 ##  Acts as join model between Product and Collection
@@ -18,14 +18,15 @@
 
 # = Create Shopify Product Collections Database Provisioner
 #
-# Generates the physical join relation table connecting product models to their corresponding 
+# Generates the physical join relation table connecting product models to their corresponding
 # collection definitions (+XEngine::Shopify::ProductCollection+).
 #
 # == Schema Layout Matrix
-# [product_id]    Foreign reference binding to the product model.
-# [collection_id] Foreign reference binding to the collection model.
+# [id]            Locally generated UUID primary key for the join record.
+# [product_id]    Shopify Global ID referencing the parent product.
+# [collection_id] Shopify Global ID referencing the parent collection.
 # [shop_id]       Optional foreign reference binding to the owner shop context.
-# [position]     Optional position/order integer for product placement within the collection.
+# [position]      Optional position/order integer for product placement within the collection.
 # [created_at]    Standard ActiveRecord timestamp.
 # [updated_at]    Standard ActiveRecord timestamp.
 #
@@ -37,21 +38,13 @@ class CreateXEngineShopifyProductCollections < XEngine::Core::Database::Migratio
   def up
     create_table table_name, **table_options do |t|
 
-      # Foreign key binding to the parent product
-      t.belongs_to :product,
-                   type: :bigint,
-                   foreign_key: { to_table: product_table, on_delete: :cascade },
-                   null: false,
-                   index: true
+      # Shopify GID relationship to the parent product
+      t.string :product_id, null: false, index: true
 
-      # Foreign key binding to the parent collection
-      t.belongs_to :collection,
-                   type: :bigint,
-                   foreign_key: { to_table: collection_table, on_delete: :cascade },
-                   null: false,
-                   index: true
+      # Shopify GID relationship to the parent collection
+      t.string :collection_id, null: false, index: true
 
-      # Optional foreign key binding to the shop context
+      # Optional reference to the local shop context
       t.belongs_to :shop,
                    type: :uuid,
                    foreign_key: { to_table: shop_table, on_delete: :nullify },
@@ -64,9 +57,9 @@ class CreateXEngineShopifyProductCollections < XEngine::Core::Database::Migratio
       t.timestamps
     end
 
-    # Compound unique index ensuring a product cannot have duplicate entries in the same collection
-    add_index table_name, [:collection_id, :product_id], 
-              unique: true, 
+    # Shopify GIDs are globally unique; the pair identifies a membership.
+    add_index table_name, [:collection_id, :product_id],
+              unique: true,
               name: 'idx_shopify_product_collections_uniqueness'
 
     # Compound index for fast collection position lookups
@@ -82,22 +75,7 @@ class CreateXEngineShopifyProductCollections < XEngine::Core::Database::Migratio
     @table_name ||= XEngine::Shopify::ProductCollection.table_name
   end
 
-  # Resolves the physical table string value for the companion Product resource.
-  #
-  # @return [String]
-  def product_table
-    @product_table ||= XEngine::Shopify::Product.table_name
-  end
-
-  # Resolves the physical table string value for the companion Collection resource.
-  #
-  # @return [String]
-  def collection_table
-    @collection_table ||= XEngine::Shopify::Collection.table_name
-  end
-
   # Resolves the physical table string value for the companion Shop resource.
-  #
   # @return [String]
   def shop_table
     @shop_table ||= XEngine::Shopify::Shop.table_name
