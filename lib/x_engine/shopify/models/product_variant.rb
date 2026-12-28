@@ -94,7 +94,11 @@ module XEngine
                dependent: :destroy
 
       has_many :options, class_name: "XEngine::Shopify::VariantOption", dependent: :destroy
-      has_many :line_items, class_name: "XEngine::Shopify::LineItem", foreign_key: "product_variant_id", inverse_of: :variant
+      has_many :line_items,
+               class_name: "XEngine::Shopify::LineItem",
+               foreign_key: :product_variant_id,
+               primary_key: :shopify_id,
+               inverse_of: :variant
 
       has_many :orders, class_name: "XEngine::Shopify::Order", through: :line_items
 
