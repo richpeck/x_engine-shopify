@@ -2,12 +2,12 @@
 ################################################################
 ################################################################
 ##  ________  ________  ___       ___       _______   ________ _________  ___  ________  ________      
-## |\   ____\|\   __  \|\  \     |\  \     |\  ___ \ |\   ____\\___   ___\\  \|\   __  \|\   ___  \    
-## \ \  \___|\ \  \|\  \ \  \    \ \  \    \ \   __/|\ \  \___\|___ \  \_\ \  \ \  \|\  \ \  \\ \  \   
-##  \ \  \    \ \  \\\  \ \  \    \ \  \    \ \  \_|/_\ \  \       \ \  \ \ \  \ \  \\\  \ \  \\ \  \  
-##   \ \  \____\ \  \\\  \ \  \____\ \  \____\ \  \_|\ \ \  \____   \ \  \ \ \  \ \  \\\  \ \  \\ \  \ 
-##    \ \_______\ \_______\ \_______\ \_______\ \_______\ \_______\  \ \__\ \ \__\ \_______\ \__\\ \__\
-##     \|_______|\|_______|\|_______|\|_______|\|_______|\|_______|   \|__|  \|__|\|_______|\|__| \|__|       
+## |\\   ____\\|\\   __  \\|\\  \\     |\\  \\     |\\  ___ \\ |\\   ____\\\\___   ___\\\\  \\|\\   __  \\|\\   ___  \\    
+## \\ \\  \\___|\\ \\  \\|\\  \\ \\  \\    \\ \\  \\    \\ \\   __/|\\ \\  \\___\\|___ \\  \\_\\ \\  \\ \\  \\|\\  \\ \\  \\\\ \\  \\   
+##  \\ \\  \\    \\ \\  \\\\\\  \\ \\  \\    \\ \\  \\    \\ \\  \\_|/_\\ \\  \\       \\ \\  \\ \\ \\  \\ \\  \\\\\\  \\ \\  \\\\ \\  \\  
+##   \\ \\  \\____\\ \\  \\\\\\  \\ \\  \\____\\ \\  \\____\\ \\  \\_|\\ \\ \\  \\____   \\ \\  \\ \\ \\  \\ \\  \\\\\\  \\ \\  \\\\ \\  \\ 
+##    \\ \\_______\\ \\_______\\ \\_______\\ \\_______\\ \\_______\\ \\_______\\  \\ \\__\\ \\ \\__\\ \\_______\\ \\__\\\\ \\__\\
+##     \\|_______|\\|_______|\\|_______|\\|_______|\\|_______|\\|_______|   \\|__|  \\|__|\\|_______|\\|__| \\|__|       
 ##                                                                                                      
 ## --
 ## RPECK 18/01/2024 - Collections datatable
@@ -25,15 +25,15 @@
 # automated or manual product collections synchronized from the Shopify Admin API layer (+XEngine::Shopify::Collection+).
 #
 # == Schema Layout Matrix
-# [id]             Bigint primary key matching the naked numeric Shopify GID identifier.
+# [id]             Locally generated UUID primary key.
 # [shop_id]        The reference link matching the owner store model.
+# [shopify_id]     The immutable Shopify Global ID used by related resources.
 # [title]          The presentation title name text string for the resource.
 # [handle]         String slug used for URL building and SEO routing lookups.
 # [body_html]      The raw description rich-text content payload string container.
 # [sort_order]     The default collection layout arrangement token string (e.g., <tt>"alpha-asc"</tt>).
 # [products_count] Cached calculation counter tracking total assigned child products.
-# [published_at]   Timestamp marker tracking exactly when the collection was exposed to sales channels.
-# [image_id]       Numeric Shopify GID pointing directly to the collection's primary decorative asset.
+# [image_id]       Shopify Global ID referencing the collection's primary media asset.
 # [created_at]     Standard ActiveRecord timestamp.
 # [updated_at]     Standard ActiveRecord timestamp.
 #
@@ -43,13 +43,13 @@ class CreateXEngineShopifyCollections < XEngine::Core::Database::Migration
   #
   # @return [void]
   def up
-    # Allocate bigint to id column to override the global UUID default strategy.
-    # Ensures we are able to use the numeric GID from Shopify as the naked table primary key identifier.
-    localized_options = table_options.merge(id: :bigint, default: nil)
-
-    create_table table_name, **localized_options do |t|
+    # Use a local UUID primary key; Shopify relationships use the external GID stored in shopify_id.
+    create_table table_name, **table_options do |t|
       
       t.belongs_to :shop, type: :uuid, foreign_key: { to_table: shop_table, on_delete: :cascade }, null: false, index: true
+
+      # Shopify identity
+      t.string :shopify_id, null: true
 
       # Core Text & Descriptive Attributes
       t.string  :title, null: false
@@ -60,14 +60,13 @@ class CreateXEngineShopifyCollections < XEngine::Core::Database::Migration
       # Aggregations & Counters
       t.integer :products_count, default: 0, null: false
       
-      # Unconstrained bigint column to handle streaming GraphQL bulk payloads where
-      # Collection records land before their corresponding ProductMedia lines are parsed.
-      t.bigint   :image_id, null: true, index: true
+      # Shopify GID for the collection's primary media asset
+      t.string :image_id, null: true, index: true
 
       t.timestamps 
 
-      # Compound multi-tenant lookup index matching Shopify ingress requirements
-      t.index [:shop_id, :id], unique: true, name: "index_#{table_name}_on_shop_id_and_id"
+      # Shopify GIDs are unique within a tenant and serve as relationship keys for other resources.
+      t.index [:shop_id, :shopify_id], unique: true, name: "index_#{table_name}_on_shop_id_and_shopify_id"
 
     end
   end
@@ -85,12 +84,6 @@ class CreateXEngineShopifyCollections < XEngine::Core::Database::Migration
   # @return [String]
   def shop_table
     @shop_table ||= XEngine::Shopify::Shop.table_name
-  end
-
-  # Resolves the fully namespaced physical table string value for the +ProductMedia+ resource.
-  # @return [String]
-  def media_table
-    @media_table ||= XEngine::Shopify::ProductMedia.table_name
   end
   
 end
