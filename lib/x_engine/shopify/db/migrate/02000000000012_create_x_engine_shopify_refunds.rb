@@ -69,11 +69,4 @@ class CreateXEngineShopifyRefunds < XEngine::Core::Database::Migration
     @table_name ||= XEngine::Shopify::Refund.table_name
   end
 
-  # Resolves the fully namespaced physical table string value for the parent +Order+ resource.
-  #
-  # @return [String]
-  def order_table
-    @order_table ||= XEngine::Shopify::Order.table_name
-  end
-
 end
