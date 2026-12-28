@@ -96,4 +96,11 @@ class CreateXEngineShopifyProductVariants < XEngine::Core::Database::Migration
     end
   end
 
+  # Resolves the fully namespaced physical table string value for the parent table.
+  #
+  # @return [String]
+  def table_name
+    @table_name ||= XEngine::Shopify::ProductVariant.table_name
+  end
+
 end
