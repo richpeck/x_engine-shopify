@@ -2,13 +2,13 @@
 ################################################################
 ################################################################
 ##   ___       __   _______   ________  ___  ___  ________  ________  ___  __    ________      
-##  |\  \     |\  \|\  ___ \ |\   __  \|\  \|\  \|\   __  \|\   __  \|\  \|\  \ |\   ____\     
-##  \ \  \    \ \  \ \   __/|\ \  \|\ /\ \  \\  \ \  \|\  \ \  \|\  \ \  \/  /|\ \  \___|_    
-##   \ \  \  __\ \  \ \  \_|/_\ \   __  \ \   __  \ \  \\  \ \  \\  \ \   ___  \ \_____  \   
-##    \ \  \|\__\_\  \ \  \_|\ \ \  \|\  \ \  \ \  \ \  \\  \ \  \\  \ \  \\ \  \|____|\  \  
-##     \ \____________\ \_______\ \_______\ \__\ \__\ \_______\ \_______\ \__\\ \__\____\_\  \ 
-##      \|____________|\|_______|\|_______|\|__|\|__|\|_______|\|_______|\|__| \|__|\_________\
-##                                                                                 \|_________|
+##  |\\  \\     |\\  \\|\\  ___ \\ |\\   __  \\|\\  \\|\\  \\|\\   __  \\|\\   __  \\|\\  \\|\\  \\ |\\   ____\\     
+##  \\ \\  \\    \\ \\  \\ \\   __/|\\ \\  \\|\\ /\\ \\  \\\\  \\ \\  \\|\\  \\ \\  \\|\\  \\ \\  \\/  /|\\ \\  \\___|_    
+##   \\ \\  \\  __\\ \\  \\ \\  \\_|/_\\ \\   __  \\ \\   __  \\ \\  \\\\  \\ \\  \\\\  \\ \\   ___  \\ \\_____  \\   
+##    \\ \\  \\|\\__\\_\\  \\ \\  \\_|\\ \\ \\  \\|\\  \\ \\  \\ \\  \\\\  \\ \\  \\\\  \\ \\  \\\\ \\  \\|____|\\  \\  
+##     \\ \\____________\\ \\_______\\ \\_______\\ \\__\\ \\__\\ \\_______\\ \\_______\\ \\__\\\\ \\__\\____\\_\\  \\ 
+##      \\|____________|\\|_______|\\|_______|\\|__|\\|__|\\|_______|\\|_______|\\|__| \\|__|\\_________\\
+##                                                                                 \\|_________|
 ##  --
 ##  RPECK 23/04/2026 - Shopify Webhook Subscriptions Migration
 ##  Defines the schema for Shopify stores within XEngine.
@@ -33,6 +33,7 @@
 # [api_version] The Shopify API version string associated with the subscription payload.
 # [filter]     An optional GraphQL-compliant matching string used by Shopify to isolate specific payloads.
 # [fields]     An optional comma-separated string array restricting dimensions of the incoming resource payload data layer.
+# [status]     The local lifecycle state (disabled, active, or failing).
 # [notes]      Text block for logging application exceptions, failure tracing, or system alert states.
 # [created_at] Standard ActiveRecord timestamp.
 # [updated_at] Standard ActiveRecord timestamp.
@@ -68,6 +69,7 @@ class CreateXEngineShopifyWebhookSubscriptions < XEngine::Core::Database::Migrat
       t.text   :fields, null: true
 
       # State & Operational Tracking
+      t.string :status, null: false, default: "disabled"
       t.text   :notes
 
       t.timestamps
