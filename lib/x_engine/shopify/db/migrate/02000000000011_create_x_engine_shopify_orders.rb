@@ -23,8 +23,9 @@
 # fulfillment checkpoints, and compound scope constraints received from the platform gateway (+XEngine::Shopify::Order+).
 #
 # == Schema Layout Matrix
-# [id]                    Bigint primary key matching the naked numeric Shopify GID identifier.
-# [shop_id]               The foreign reference link to the owner shop profile.
+# [id]                    Local UUID primary key.
+# [shopify_id]            The complete Shopify GraphQL GID for the order.
+# [shop_id]               The UUID foreign reference link to the owner shop profile.
 # [name]                  The descriptive or numeric platform order identity token (e.g., "#1001").
 # [payment_gateways]      Payment gateway identifiers used for the order.
 # [currency]              Three-letter currency code for order monetary values.
@@ -48,11 +49,7 @@ class CreateXEngineShopifyOrders < XEngine::Core::Database::Migration
   #
   # @return [void]
   def up
-    # Allocate bigint to id column to override the global UUID default strategy.
-    # Ensures we are able to use the numeric GID from Shopify as the naked table primary key identifier.
-    localized_options = table_options.merge(id: :bigint, default: nil)
-
-    create_table table_name, **localized_options do |t|
+    create_table table_name, **table_options do |t|
 
       # Strict relationship bindings to parent shop record
       t.belongs_to :shop,
@@ -60,6 +57,9 @@ class CreateXEngineShopifyOrders < XEngine::Core::Database::Migration
                    foreign_key: { to_table: shop_table, on_delete: :cascade },
                    null: false,
                    index: true
+
+      # Shopify GraphQL identity (stored separately from the local UUID primary key)
+      t.string :shopify_id
 
       # Platform Strings & Context Fields
       t.string :name, index: true
@@ -84,7 +84,7 @@ class CreateXEngineShopifyOrders < XEngine::Core::Database::Migration
       t.timestamps
 
       # Compound multi-tenant lookup index matching Shopify ingress requirements
-      t.index [:shop_id, :id], unique: true, name: "index_#{table_name}_on_shop_id_and_id"
+      t.index [:shop_id, :shopify_id], unique: true, name: "index_#{table_name}_on_shop_id_and_shopify_id"
     end
   end
 
