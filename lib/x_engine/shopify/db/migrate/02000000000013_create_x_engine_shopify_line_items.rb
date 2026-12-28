@@ -23,9 +23,11 @@
 # and specialized country of origin data blocks to sustain corporate accounting audits (+XEngine::Shopify::LineItem+).
 #
 # == Schema Layout Matrix
-# [order_id]          The foreign reference link to the specific parent order transaction.
-# [product_id]        The unconstrained reference ID for the product attached to the line item.
-# [product_variant_id] The unconstrained reference ID for the variant attached to the line item.
+# [id]                Local UUID primary key.
+# [shopify_id]        Shopify GraphQL global identifier for the line item.
+# [order_id]           Shopify GraphQL global identifier for the parent order.
+# [product_id]         Shopify GraphQL global identifier for the associated product.
+# [product_variant_id] Shopify GraphQL global identifier for the associated variant.
 # [title]             The descriptive text representation name of the line row item.
 # [country_of_origin] Two-character ISO code tracking structural asset provenance fields.
 # [quantity]          Integer tracking volume levels purchased inside the line allocation.
@@ -43,22 +45,24 @@ class CreateXEngineShopifyLineItems < XEngine::Core::Database::Migration
   #
   # @return [void]
   def up
-    # Allocate bigint to id column to override the global UUID default strategy.
-    # Ensures we are able to use the numeric GID from Shopify as the naked table primary key identifier.
-    localized_options = table_options.merge(id: :bigint, default: nil)
+    create_table table_name, **table_options do |t|
 
-    create_table table_name, **localized_options do |t|
+      # Shopify GraphQL global identifier for the line item
+      t.string :shopify_id
 
-      # Strict relationship bindings to parent order record
+      # Shopify GID relationships to the parent order, product and variant
       t.belongs_to :order,
-                   type: :bigint,
-                   foreign_key: { to_table: order_table, on_delete: :cascade },
-                   null: false,
-                   index: true
+        type: :string,
+        null: false,
+        index: { name: "idx_xe_shopify_line_items_order" }
 
-      # Loose associations to bypass constraints when remote records don't match local database timeline boundaries
-      t.belongs_to :product, type: :bigint, index: true, foreign_key: false
-      t.belongs_to :product_variant, type: :bigint, index: true, foreign_key: false
+      t.belongs_to :product,
+        type: :string,
+        index: { name: "idx_xe_shopify_line_items_product" }
+
+      t.belongs_to :product_variant,
+        type: :string,
+        index: { name: "idx_xe_shopify_line_items_variant" }
 
       # String & Ingress Descriptors
       t.string  :title
@@ -73,6 +77,10 @@ class CreateXEngineShopifyLineItems < XEngine::Core::Database::Migration
       t.decimal :total_received, precision: 10, scale: 2
 
       t.timestamps
+
+      t.index :shopify_id,
+        unique: true,
+        name: "idx_xe_shopify_line_items_shopify_id"
     end
   end
 
@@ -83,13 +91,6 @@ class CreateXEngineShopifyLineItems < XEngine::Core::Database::Migration
   # @return [String]
   def table_name
     @table_name ||= XEngine::Shopify::LineItem.table_name
-  end
-
-  # Resolves the fully namespaced physical table string value for the parent +Order+ resource.
-  #
-  # @return [String]
-  def order_table
-    @order_table ||= XEngine::Shopify::Order.table_name
   end
 
 end
