@@ -28,8 +28,9 @@
 # the parent product association.
 #
 # == Schema Layout Matrix
-# [id]                 Bigint primary key matching the naked numeric Shopify GID.
-# [product_id]         Foreign key bigint reference matching the parent product.
+# [id]                 Locally generated UUID primary key.
+# [shopify_id]         Shopify Global ID identifying the product variant.
+# [product_id]         Shopify GID of the parent Product resource.
 # [title]              Variant title describing its specific option combination.
 # [sku]                Stock keeping unit alphanumeric identifier.
 # [barcode]            Product barcode identifier.
@@ -41,7 +42,7 @@
 # [tracks_inventory]   Indicates whether inventory is actively tracked.
 # [inventory_quantity] Current inventory quantity recorded for the variant.
 # [country_of_origin]  Standardized ISO territory code for customs declarations.
-# [featured_media_id]  Loose bigint pointer to the associated variant media asset.
+# [featured_media_id]  Shopify GID of the associated variant media asset.
 # [created_at]         Standard ActiveRecord timestamp.
 # [updated_at]         Standard ActiveRecord timestamp.
 #
@@ -51,18 +52,13 @@ class CreateXEngineShopifyProductVariants < XEngine::Core::Database::Migration
   #
   # @return [void]
   def up
-    # Allocate bigint to id column to override the global UUID default strategy.
-    # Ensures we are able to use the numeric GID from Shopify as the naked table primary key identifier.
-    localized_options = table_options.merge(id: :bigint, default: nil)
+    create_table table_name, **table_options do |t|
 
-    create_table table_name, **localized_options do |t|
+      # Shopify identity
+      t.string :shopify_id
 
       # Parent Product Association
-      t.belongs_to :product,
-                   type: :bigint,
-                   foreign_key: { to_table: product_table, on_delete: :cascade },
-                   null: false,
-                   index: true
+      t.string :product_id, null: false, index: true
 
       # Variant Identification Parameters
       t.string  :title, null: false
@@ -84,35 +80,22 @@ class CreateXEngineShopifyProductVariants < XEngine::Core::Database::Migration
       t.string :country_of_origin
 
       # Media Pointer
-      # Use a loose bigint pointer instead of foreign_key: true to prevent JSONL parsing order blocks.
-      t.bigint :featured_media_id, index: true
+      t.string :featured_media_id, index: true
 
       t.timestamps
 
       # SKU lookup.
       t.index :sku, name: "idx_xe_shopify_variants_sku"
 
-      # Shopify Product GID lookup.
+      # Shopify identity lookup.
+      t.index :shopify_id, unique: true,
+                           name: "index_#{table_name}_on_shopify_id"
+
+      # Parent Product GID lookup.
       t.index :product_id,
               name: "idx_xe_shopify_variants_product"
 
     end
-  end
-
-  private
-
-  # Resolves the database target table directly from the ProductVariant model class.
-  #
-  # @return [String]
-  def table_name
-    @table_name ||= XEngine::Shopify::ProductVariant.table_name
-  end
-
-  # Resolves the fully namespaced physical table string value for the parent +Product+ resource.
-  #
-  # @return [String]
-  def product_table
-    @product_table ||= XEngine::Shopify::Product.table_name
   end
 
 end
