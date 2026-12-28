@@ -116,19 +116,21 @@ module XEngine
       belongs_to :shop, class_name: "XEngine::Shopify::Shop", inverse_of: :products
       belongs_to :featured_image,
                  class_name: "XEngine::Shopify::ProductMedia",
+                 primary_key: :shopify_id,
+                 foreign_key: :featured_image_id,
                  optional: true
 
-      has_many :product_tags, class_name: "XEngine::Shopify::ProductTag", dependent: :destroy, inverse_of: :product
+      has_many :product_tags, class_name: "XEngine::Shopify::ProductTag", primary_key: :shopify_id, dependent: :destroy, inverse_of: :product
       has_many :tags, through: :product_tags, class_name: "XEngine::Shopify::Tag"
 
       # Explicit join model replacing HABTM
-      has_many :collection_products, class_name: "XEngine::Shopify::ProductCollection", dependent: :destroy, inverse_of: :product
+      has_many :collection_products, class_name: "XEngine::Shopify::ProductCollection", primary_key: :shopify_id, dependent: :destroy, inverse_of: :product
       has_many :collections, -> { distinct }, through: :collection_products, class_name: "XEngine::Shopify::Collection"
 
-      has_many :line_items, class_name: "XEngine::Shopify::LineItem", inverse_of: :product
-      has_many :variants, class_name: "XEngine::Shopify::ProductVariant", dependent: :destroy, inverse_of: :product
-      has_many :options, class_name: "XEngine::Shopify::ProductOption", dependent: :destroy, inverse_of: :product
-      has_many :metafields, class_name: "XEngine::Shopify::Metafield", dependent: :destroy, as: :objectable
+      has_many :line_items, class_name: "XEngine::Shopify::LineItem", primary_key: :shopify_id, inverse_of: :product
+      has_many :variants, class_name: "XEngine::Shopify::ProductVariant", primary_key: :shopify_id, dependent: :destroy, inverse_of: :product
+      has_many :options, class_name: "XEngine::Shopify::ProductOption", primary_key: :shopify_id, dependent: :destroy, inverse_of: :product
+      has_many :metafields, class_name: "XEngine::Shopify::Metafield", primary_key: :shopify_id, dependent: :destroy, as: :objectable
 
       has_many :orders, class_name: "XEngine::Shopify::Order", through: :line_items
 
@@ -136,6 +138,7 @@ module XEngine
       has_many :product_media,
                as: :mediable,
                class_name: "XEngine::Shopify::ProductMedia",
+               primary_key: :shopify_id,
                dependent: :destroy
 
       # == Validations
