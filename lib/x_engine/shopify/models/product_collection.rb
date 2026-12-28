@@ -43,8 +43,18 @@ module XEngine
       end
 
       # == Associations
-      belongs_to :collection, class_name: "XEngine::Shopify::Collection", inverse_of: :collection_products
-      belongs_to :product, class_name: "XEngine::Shopify::Product", inverse_of: :collection_products
+      belongs_to :collection,
+                 class_name: "XEngine::Shopify::Collection",
+                 primary_key: :shopify_id,
+                 foreign_key: :collection_id,
+                 inverse_of: :collection_products
+
+      belongs_to :product,
+                 class_name: "XEngine::Shopify::Product",
+                 primary_key: :shopify_id,
+                 foreign_key: :product_id,
+                 inverse_of: :collection_products
+
       belongs_to :shop, class_name: "XEngine::Shopify::Shop", inverse_of: :collection_products, optional: true
 
       # == Validations
