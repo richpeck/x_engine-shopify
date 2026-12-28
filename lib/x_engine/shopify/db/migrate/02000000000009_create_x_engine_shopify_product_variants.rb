@@ -57,7 +57,10 @@ class CreateXEngineShopifyProductVariants < XEngine::Core::Database::Migration
       t.string :shopify_id
 
       # Parent Product Association
-      t.string :product_id, null: false
+      t.belongs_to :product,
+        null: false,
+        type: :string,
+        index: false
 
       # Variant Identification Parameters
       t.string  :title, null: false
