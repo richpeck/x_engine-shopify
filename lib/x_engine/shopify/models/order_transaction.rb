@@ -74,6 +74,7 @@ module XEngine
       # The parent order context containing this transactional settlement change.
       belongs_to :order,
                  foreign_key: :order_id,
+                 primary_key: :shopify_id,
                  class_name: "XEngine::Shopify::Order",
                  inverse_of: :transactions
 
