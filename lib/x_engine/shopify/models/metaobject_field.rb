@@ -27,8 +27,8 @@ module XEngine
     # mapping scalar values and field definition types.
     #
     # == Database Attributes
-    # * <tt>id</tt> (+:bigint+) - Primary key.
-    # * <tt>metaobject_id</tt> (+:bigint+) - Foreign key matching the parent metaobject model.
+    # * <tt>id</tt> (+:uuid+) - Local primary key.
+    # * <tt>metaobject_id</tt> (+:uuid+) - Foreign key matching the parent metaobject model.
     # * <tt>key</tt> (+:string+) - Field key name identifier.
     # * <tt>value</tt> (+:text+) - Raw string or serialized value payload.
     # * <tt>field_type</tt> (+:string+) - Shopify field definition type (e.g., "single_line_text_field").
