@@ -60,7 +60,7 @@ class CreateXEngineShopifyProductVariants < XEngine::Core::Database::Migration
       t.belongs_to :product,
         null: false,
         type: :string,
-        index: false
+        index: { name: "idx_xe_shopify_variants_product" }
 
       # Variant Identification Parameters
       t.string  :title, null: false
@@ -92,10 +92,6 @@ class CreateXEngineShopifyProductVariants < XEngine::Core::Database::Migration
       # Shopify identity lookup.
       t.index :shopify_id, unique: true,
                            name: "index_#{table_name}_on_shopify_id"
-
-      # Parent Product GID lookup.
-      t.index :product_id,
-              name: "idx_xe_shopify_variants_product"
 
     end
   end
