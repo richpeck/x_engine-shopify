@@ -19,26 +19,29 @@
 
 # = Shopify Product Database Provisioner
 #
-# Generates the multi-tenant tracking schema required to store, manage, and query
-# base product resources synchronized from the Shopify Admin API layer.
+# Generates the multi-tenant catalogue schema required to store, manage, and
+# query Shopify products synchronized from the Shopify Admin API.
+#
+# Product stores catalogue-level information and aggregate values.
+# Variant-specific pricing and inventory configuration are stored on
+# +XEngine::Shopify::ProductVariant+.
 #
 # == Schema Layout Matrix
-# [id]                UUID primary key unique to the local engine instance.
-# [shop_id]           Foreign key UUID reference matching the owner store model context.
-# [shopify_id]        External Shopify Global Identifier (GID) or raw numeric API string.
-# [title]             The presentation title string for the product resource.
-# [handle]            String slug used for URL building and SEO routing lookups per store.
-# [description]       The raw HTML description payload string container.
-# [vendor]            The brand or manufacturing vendor identity tracking string.
-# [product_type]      Shopify's native high-level classification category descriptor token.
-# [status]            State tracking product visibility (e.g., active, draft, archived).
-# [price]             The decimal price valuation boundary for tracking transactional summaries.
-# [total_inventory]   The aggregate quantity calculation total across active tracking locations.
-# [tracks_inventory]  Boolean flag indicating whether the platform monitors allocation metrics.
-# [published_at]      Timestamp marker tracking when the product was published to the online channel.
-# [featured_image_id] External Shopify Global Identifier (GID) string referencing the primary ProductMedia record.
-# [created_at]        Standard ActiveRecord timestamp.
-# [updated_at]        Standard ActiveRecord timestamp.
+# [id]                 Bigint primary key matching the naked numeric Shopify GID.
+# [shop_id]            Foreign key UUID reference matching the owning store.
+# [title]              Product display title.
+# [handle]             URL-friendly product identifier, scoped to the shop.
+# [description]        Product description HTML payload.
+# [vendor]             Brand or manufacturer name.
+# [product_type]       Merchant-defined product categorization.
+# [status]             Shopify product publication status.
+# [media_count]        Aggregate number of associated media assets.
+# [variant_count]      Aggregate number of associated product variants.
+# [total_inventory]    Aggregate inventory quantity across product variants.
+# [published_at]       Product publication timestamp.
+# [featured_image_id]  Loose bigint pointer to the primary product image.
+# [created_at]         Standard ActiveRecord timestamp.
+# [updated_at]         Standard ActiveRecord timestamp.
 #
 class CreateXEngineShopifyProducts < XEngine::Core::Database::Migration
 
@@ -51,37 +54,44 @@ class CreateXEngineShopifyProducts < XEngine::Core::Database::Migration
     localized_options = table_options.merge(id: :bigint, default: nil)
 
     create_table table_name, **localized_options do |t|
-      
+
+      # Multi-Tenant Ownership
       t.belongs_to :shop,
                    type: :uuid,
                    foreign_key: { to_table: shop_table, on_delete: :cascade },
                    null: false,
                    index: true
 
-      # Content & Categorization
-      t.string :title,       null: false
-      t.string :handle,      null: false, index: true
-      t.text   :description  # Stores the description HTML payload
-      t.string :vendor       # Stores brand/manufacturer
-      t.string :product_type # Stores custom categorization
+      # Product Catalogue Information
+      t.string :title, null: false
+      t.string :handle, null: false
+      t.text   :description
+      t.string :vendor
+      t.string :product_type
+      t.string :status, null: false, default: "draft"
+
+      # Product-Level Aggregates
       t.integer :media_count
-
-      # Inventory, States, & Operational Metrics
-      t.string  :status,          default: "draft"
-      t.decimal :price,           precision: 10, scale: 2
+      t.integer :variant_count
       t.integer :total_inventory
-      t.boolean :tracks_inventory
 
-      # Associations & Publishing Metrics
-      t.datetime :published_at # Tracks visibility timeline metrics
-      
-      # Associated primary product media asset UUID
-      t.bigint :featured_image_id, null: true, index: true
+      # Publishing
+      t.datetime :published_at
+
+      # Primary Product Image
+      # Use a loose bigint pointer to prevent JSONL parsing order blocks.
+      t.bigint :featured_image_id, index: true
 
       t.timestamps
 
-      # Compound multi-tenant lookup index matching Shopify ingress requirements
-      t.index [:shop_id, :id], unique: true, name: "index_#{table_name}_on_shop_id_and_id"
+      # Shop-scoped catalogue lookup.
+      t.index [:shop_id, :handle],
+              name: "idx_xe_shopify_products_shop_handle"
+
+      # Compound multi-tenant lookup index matching Shopify ingress requirements.
+      t.index [:shop_id, :id],
+              unique: true,
+              name: "index_#{table_name}_on_shop_id_and_id"
     end
   end
 
@@ -101,10 +111,4 @@ class CreateXEngineShopifyProducts < XEngine::Core::Database::Migration
     @shop_table ||= XEngine::Shopify::Shop.table_name
   end
 
-  # Resolves the fully namespaced physical table string value for the +ProductMedia+ resource.
-  #
-  # @return [String]
-  def media_table
-    @media_table ||= XEngine::Shopify::ProductMedia.table_name
-  end
 end

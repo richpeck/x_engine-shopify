@@ -90,18 +90,11 @@ module XEngine
                  class_name: "XEngine::Shopify::Shop", 
                  inverse_of: :webhook_subscriptions
 
-      # ---
-      # :section: Validations
-      # ---
-
-      # Primary key ID must be present on update once saved/synced with Shopify
-      validates :id, presence: true, on: :update
-
       # Multi-tenant isolation: Only one unique subscription per topic per shop instance
-      validates :topic, 
-                uniqueness: { 
-                  scope: :shop_id, 
-                  message: "subscription already exists for this store tenant." 
+      validates :topic,
+                uniqueness: {
+                  scope: [:shop_id, :uri],
+                  message: "subscription already exists for this store tenant."
                 }
 
       # ---

@@ -15,26 +15,33 @@
 ####################################
 ####################################
 
+
 # frozen_string_literal: true
 
 # = Shopify Product Variant Database Provisioner
 #
-# Generates the multi-tenant tracking schema required to store, manage, and query
-# distinct sellable stock-keeping items synchronized from the Shopify Admin API layer (+XEngine::Shopify::ProductVariant+).
+# Generates the schema required to store, manage, and query distinct sellable
+# stock-keeping items synchronized from the Shopify Admin API layer
+# (+XEngine::Shopify::ProductVariant+).
+#
+# ProductVariant belongs to Product and inherits its shop ownership through
+# the parent product association.
 #
 # == Schema Layout Matrix
-# [id]                 Bigint primary key matching the naked numeric Shopify GID identifier.
-# [shop_id]            Foreign key UUID reference matching the owner store model context.
-# [product_id]         Foreign key bigint reference matching the parent catalog product model.
-# [title]              Used to explain what specific choice format the variant represents.
-# [sku]                Stock keeping unit alphanumeric tracker string used for third-party logistics.
-# [barcode]            Product barcode identifier string.
-# [position]           The sorting priority balance integer value assigned by the merchant layout.
-# [price]              The explicit listing purchase valuation price in decimal format.
-# [cost_price]         The unit operational production expense cost valuation value in decimal format.
-# [inventory_policy]   The fallback out-of-stock treatment token pattern passed by Shopify.
-# [inventory_quantity] The current physical ledger count balance for items present in stock.
-# [country_of_origin]  The standardized ISO tracking territory string code applied to cross-border logistics.
+# [id]                 Bigint primary key matching the naked numeric Shopify GID.
+# [product_id]         Foreign key bigint reference matching the parent product.
+# [title]              Variant title describing its specific option combination.
+# [sku]                Stock keeping unit alphanumeric identifier.
+# [barcode]            Product barcode identifier.
+# [position]           Merchant-defined variant display ordering.
+# [price]              Explicit variant selling price.
+# [compare_at_price]   Original or comparison price displayed against the selling price.
+# [cost_price]         Unit operational production expense cost.
+# [inventory_policy]   Shopify out-of-stock treatment policy.
+# [tracks_inventory]   Indicates whether inventory is actively tracked.
+# [inventory_quantity] Current inventory quantity recorded for the variant.
+# [country_of_origin]  Standardized ISO territory code for customs declarations.
+# [featured_media_id]  Loose bigint pointer to the associated variant media asset.
 # [created_at]         Standard ActiveRecord timestamp.
 # [updated_at]         Standard ActiveRecord timestamp.
 #
@@ -49,14 +56,8 @@ class CreateXEngineShopifyProductVariants < XEngine::Core::Database::Migration
     localized_options = table_options.merge(id: :bigint, default: nil)
 
     create_table table_name, **localized_options do |t|
-      
-      # Multi-Tenant & Core Structural Parent Links
-      t.belongs_to :shop,
-                   type: :uuid,
-                   foreign_key: { to_table: shop_table, on_delete: :cascade },
-                   null: false,
-                   index: true
 
+      # Parent Product Association
       t.belongs_to :product,
                    type: :bigint,
                    foreign_key: { to_table: product_table, on_delete: :cascade },
@@ -67,28 +68,34 @@ class CreateXEngineShopifyProductVariants < XEngine::Core::Database::Migration
       t.string  :title, null: false
       t.string  :sku
       t.string  :barcode
-      t.integer :position, default: 0
+      t.integer :position, null: false, default: 0
 
       # Pricing & Cost Sizing Metrics
-      t.decimal :price,      precision: 10, scale: 2
-      t.decimal :cost_price, precision: 10, scale: 2
+      t.decimal :price,            precision: 10, scale: 2, null: false
+      t.decimal :compare_at_price, precision: 10, scale: 2
+      t.decimal :cost_price,       precision: 10, scale: 2
 
       # Inventory Configurations
       t.string  :inventory_policy
-      t.integer :inventory_quantity, default: 0
-      t.string  :country_of_origin
+      t.boolean :tracks_inventory, null: false, default: false
+      t.integer :inventory_quantity, null: false, default: 0
+
+      # Customs & Product Origin
+      t.string :country_of_origin
 
       # Media Pointer
-      # Use a loose bigint pointer instead of foreign_key: true to prevent JSONL parsing order blocks
-      t.bigint  :featured_media_id, index: true
+      # Use a loose bigint pointer instead of foreign_key: true to prevent JSONL parsing order blocks.
+      t.bigint :featured_media_id, index: true
 
       t.timestamps
 
-      # Indexes to guarantee rapid warehouse tracking operations
+      # SKU lookup.
       t.index :sku, name: "idx_xe_shopify_variants_sku"
 
-      # Compound multi-tenant lookup index matching Shopify ingress requirements
-      t.index [:shop_id, :id], unique: true, name: "index_#{table_name}_on_shop_id_and_id"
+      # Shopify Product GID lookup.
+      t.index :product_id,
+              name: "idx_xe_shopify_variants_product"
+
     end
   end
 
@@ -101,13 +108,6 @@ class CreateXEngineShopifyProductVariants < XEngine::Core::Database::Migration
     @table_name ||= XEngine::Shopify::ProductVariant.table_name
   end
 
-  # Resolves the fully namespaced physical table string value for the parent +Shop+ resource.
-  #
-  # @return [String]
-  def shop_table
-    @shop_table ||= XEngine::Shopify::Shop.table_name
-  end
-
   # Resolves the fully namespaced physical table string value for the parent +Product+ resource.
   #
   # @return [String]
@@ -115,11 +115,4 @@ class CreateXEngineShopifyProductVariants < XEngine::Core::Database::Migration
     @product_table ||= XEngine::Shopify::Product.table_name
   end
 
-  # Resolves the fully namespaced physical table string value for the +ProductMedia+ resource.
-  #
-  # @return [String]
-  def media_table
-    @media_table ||= XEngine::Shopify::ProductMedia.table_name
-  end
-  
 end
