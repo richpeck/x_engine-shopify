@@ -23,7 +23,9 @@
 # rollbacks mapped down from the external Shopify platform environment (+XEngine::Shopify::Refund+).
 #
 # == Schema Layout Matrix
-# [order_id]   The foreign reference link binding the transaction rollback to its parent order record.
+# [id]         Local UUID primary key.
+# [shopify_id] Shopify GraphQL global identifier for the refund.
+# [order_id]   Shopify GraphQL global identifier for the parent order.
 # [note]       Text area capturing the operational reason given for the financial reversion.
 # [value]      The precision-bound monetary decimal value returned to the customer.
 # [created_at] Standard ActiveRecord timestamp.
@@ -35,24 +37,26 @@ class CreateXEngineShopifyRefunds < XEngine::Core::Database::Migration
   #
   # @return [void]
   def up
-    # Allocate bigint to id column to override the global UUID default strategy.
-    # Ensures we are able to use the numeric GID from Shopify as the naked table primary key identifier.
-    localized_options = table_options.merge(id: :bigint, default: nil)
+    create_table table_name, **table_options do |t|
 
-    create_table table_name, **localized_options do |t|
+      # Shopify GraphQL global identifier for the refund
+      t.string :shopify_id
 
-      # Establish explicit internal relation binding to the parent transaction record
+      # Shopify GraphQL global identifier for the parent order
       t.belongs_to :order,
-                   type: :bigint,
-                   foreign_key: { to_table: order_table, on_delete: :cascade },
-                   null: false,
-                   index: true
+        type: :string,
+        null: false,
+        index: { name: "idx_xe_shopify_refunds_order" }
 
       # Core Ledger Metrics
       t.text    :note
       t.decimal :value, precision: 10, scale: 2, default: 0.00, null: false
 
       t.timestamps
+
+      add_index table_name, :shopify_id,
+        unique: true,
+        name: "idx_xe_shopify_refunds_shopify_id"
     end
   end
 
