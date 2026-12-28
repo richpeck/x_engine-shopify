@@ -25,7 +25,7 @@
 # == Schema Layout Matrix
 # [id]                UUID primary key unique to the local engine instance.
 # [shop_id]           Foreign key UUID reference matching the owner store model context.
-# [shopify_id]        External Shopify Global Identifier (GID) or raw numeric API string.
+# [shopify_id]        Shopify Global ID used as the external relationship key for Shopify resources.
 # [title]             The presentation title string for the product resource.
 # [handle]            String slug used for URL building and SEO routing lookups per store.
 # [description]       The raw HTML description payload string container.
@@ -46,17 +46,17 @@ class CreateXEngineShopifyProducts < XEngine::Core::Database::Migration
   #
   # @return [void]
   def up
-    # Allocate bigint to id column to override the global UUID default strategy.
-    # Ensures we are able to use the numeric GID from Shopify as the naked table primary key identifier.
-    localized_options = table_options.merge(id: :bigint, default: nil)
-
-    create_table table_name, **localized_options do |t|
+    # Use a local UUID primary key; Shopify relationships use the external GID stored in shopify_id.
+    create_table table_name, **table_options do |t|
       
       t.belongs_to :shop,
                    type: :uuid,
                    foreign_key: { to_table: shop_table, on_delete: :cascade },
                    null: false,
                    index: true
+
+      # Shopify identity
+      t.string :shopify_id, null: true
 
       # Content & Categorization
       t.string :title,       null: false
@@ -76,12 +76,12 @@ class CreateXEngineShopifyProducts < XEngine::Core::Database::Migration
       t.datetime :published_at # Tracks visibility timeline metrics
       
       # Associated primary product media asset UUID
-      t.bigint :featured_image_id, null: true, index: true
+      t.string :featured_image_id, null: true, index: true
 
       t.timestamps
 
-      # Compound multi-tenant lookup index matching Shopify ingress requirements
-      t.index [:shop_id, :id], unique: true, name: "index_#{table_name}_on_shop_id_and_id"
+      # Shopify GIDs are unique within a tenant and serve as relationship keys for other resources.
+      t.index [:shop_id, :shopify_id], unique: true, name: "index_#{table_name}_on_shop_id_and_shopify_id"
     end
   end
 
