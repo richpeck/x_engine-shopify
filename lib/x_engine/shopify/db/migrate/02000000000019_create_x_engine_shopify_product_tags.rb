@@ -23,9 +23,9 @@
 # (+XEngine::Shopify::ProductTag+).
 #
 # == Schema Layout Matrix
-# [id]         Bigint primary key.
-# [product_id] Foreign reference binding to the parent product model. Enforces cascading delete.
-# [tag_id]     Foreign reference binding to the normalized tag model. Enforces cascading delete.
+# [id]         Local UUID primary key.
+# [product_id] Full Shopify GraphQL GID of the parent product.
+# [tag_id]     UUID foreign reference to the normalized local tag model.
 # [created_at] Standard ActiveRecord timestamp.
 # [updated_at] Standard ActiveRecord timestamp.
 #
@@ -35,17 +35,16 @@ class CreateXEngineShopifyProductTags < XEngine::Core::Database::Migration
   #
   # @return [void]
   def up
-    localized_options = table_options.merge(id: :bigint, default: nil)
-
-    create_table table_name, **localized_options do |t|
+    create_table table_name, **table_options do |t|
+      # Product relationship uses the full Shopify GraphQL GID
       t.belongs_to :product,
-                   type: :bigint,
-                   foreign_key: { to_table: product_table, on_delete: :cascade },
+                   type: :string,
                    null: false,
-                   index: true
+                   index: { name: "idx_xe_shopify_prod_tags_product" }
 
+      # Tag relationship uses the local UUID primary key
       t.belongs_to :tag,
-                   type: :bigint,
+                   type: :uuid,
                    foreign_key: { to_table: tag_table, on_delete: :cascade },
                    null: false,
                    index: true
@@ -67,13 +66,6 @@ class CreateXEngineShopifyProductTags < XEngine::Core::Database::Migration
   # @return [String]
   def table_name
     @table_name ||= XEngine::Shopify::ProductTag.table_name
-  end
-
-  # Resolves the fully namespaced physical table string value for the parent Product resource.
-  #
-  # @return [String]
-  def product_table
-    @product_table ||= XEngine::Shopify::Product.table_name
   end
 
   # Resolves the fully namespaced physical table string value for the companion Tag resource.
