@@ -2,13 +2,13 @@
 ################################################################
 ################################################################
 ##   ___       __   _______   ________  ___  ___  ________  ________  ___  __    ________      
-##  |\  \     |\  \|\  ___ \ |\   __  \|\  \|\  \|\   __  \|\   __  \|\  \|\  \ |\   ____\     
-##  \ \  \    \ \  \ \   __/|\ \  \|\ /\ \  \\\  \ \  \|\  \ \  \|\  \ \  \/  /|\ \  \___|_    
-##   \ \  \  __\ \  \ \  \_|/_\ \   __  \ \   __  \ \  \\\  \ \  \\\  \ \   ___  \ \_____  \   
-##    \ \  \|\__\_\  \ \  \_|\ \ \  \|\  \ \  \ \  \ \  \\\  \ \  \\\  \ \  \\ \  \|____|\  \  
-##     \ \____________\ \_______\ \_______\ \__\ \__\ \_______\ \_______\ \__\\ \__\____\_\  \ 
-##      \|____________|\|_______|\|_______|\|__|\|__|\|_______|\|_______|\|__| \|__|\_________\
-##                                                                                 \|_________|
+##  |\\  \\     |\\  \\|\\  ___ \\ |\\   __  \\|\\  \\|\\  \\|\\   __  \\|\\   __  \\|\\  \\|\\  \\ |\\   ____\\     
+##  \\ \\  \\    \\ \\  \\ \\   __/|\\ \\  \\|\\ /\\ \\  \\\\  \\ \\  \\|\\  \\ \\  \\|\\  \\ \\  \\/  /|\\ \\  \\___|_    
+##   \\ \\  \\  __\\ \\  \\ \\  \\_|/_\\ \\   __  \\ \\   __  \\ \\  \\\\  \\ \\  \\\\  \\ \\   ___  \\ \\_____  \\   
+##    \\ \\  \\|\\__\\_\\  \\ \\  \\_|\\ \\ \\  \\|\\  \\ \\  \\ \\  \\ \\  \\\\  \\ \\  \\\\  \\ \\  \\\\ \\  \\|____|\\  \\  
+##     \\ \\____________\\ \\_______\\ \\_______\\ \\__\\ \\__\\ \\_______\\ \\_______\\ \\__\\\\ \\__\\____\\_\\  \\ 
+##      \\|____________|\\|_______|\\|_______|\\|__|\\|__|\\|_______|\\|_______|\\|__| \\|__|\\_________\\
+##                                                                                 \\|_________|
 ##  --
 ##  RPECK 23/04/2026 - Shopify Webhook Subscriptions Migration
 ##  Defines the schema for Shopify stores within XEngine.
@@ -24,8 +24,9 @@
 # the Shopify API cluster (+XEngine::Shopify::WebhookSubscription+).
 #
 # == Schema Layout Matrix
-# [id]         Canonical string primary key storing the extracted Shopify ID or GID string.
+# [id]         Locally generated UUID primary key.
 # [shop_id]    The +uuid+ reference link to the owner store model.
+# [shopify_id] The Shopify remote subscription ID (GraphQL GID or numeric ID).
 # [name]       A human-readable label identifying the registration context.
 # [topic]      The event string token identifying the hook context (e.g., <tt>orders/create</tt>).
 # [uri]        The target callback endpoint URI or URL destination registered with Shopify.
@@ -43,27 +44,25 @@ class CreateXEngineShopifyWebhookSubscriptions < XEngine::Core::Database::Migrat
   # === Returns
   # * +void+
   #
-  def up 
-    # Allocate :string to id column to allow storing raw string GIDs or numeric IDs directly.
-    localized_options = table_options.merge(id: :bigint, default: nil)
-
-    create_table table_name, **localized_options do |t|
+  def up
+    create_table table_name, **table_options do |t|
 
       # Belonging Shop (UUID Scope)
-      t.belongs_to :shop, 
-                   type: :uuid, 
-                   foreign_key: { to_table: shop_table, on_delete: :cascade }, 
-                   null: false, 
+      t.belongs_to :shop,
+                   type: :uuid,
+                   foreign_key: { to_table: shop_table, on_delete: :cascade },
+                   null: false,
                    index: true
 
       # Metadata & Human Interface
       t.string :name, null: true
 
       # Shopify Remote Identity & Settings
+      t.string :shopify_id, null: true
       t.string :topic, null: false, index: true
       t.text   :uri, null: true
       t.string :api_version, null: true
-      
+
       # Payload Filtering & Query Optimizations
       t.text   :filter, null: true
       t.text   :fields, null: true
@@ -73,8 +72,8 @@ class CreateXEngineShopifyWebhookSubscriptions < XEngine::Core::Database::Migrat
 
       t.timestamps
 
-      # Primary conflict target for bulk upserts across tenant shops
-      t.index [:shop_id, :id], unique: true, name: "idx_shopify_webhooks_shop_id"
+      # Remote identity is unique within each tenant shop.
+      t.index [:shop_id, :shopify_id], unique: true, name: "idx_shopify_webhooks_shopify_id"
 
       # Compound index supporting multi-endpoint configurations per topic
       t.index [:shop_id, :topic, :uri], unique: true, name: "idx_shopify_webhooks_shop_topic_uri"
