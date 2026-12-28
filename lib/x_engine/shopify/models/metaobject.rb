@@ -25,8 +25,9 @@ module XEngine
     # containing normalized key-value fields.
     #
     # == Database Attributes
-    # * <tt>id</tt> (+:bigint+) - Primary key.
-    # * <tt>shop_id</tt> (+:bigint+) - Foreign key matching the parent platform store configuration.
+    # * <tt>id</tt> (+:uuid+) - Local primary key.
+    # * <tt>shopify_id</tt> (+:string+) - Shopify GraphQL global ID.
+    # * <tt>shop_id</tt> (+:uuid+) - Foreign key matching the parent platform store configuration.
     # * <tt>type</tt> (+:string+) - Metaobject definition type (e.g., "custom.specifications").
     # * <tt>handle</tt> (+:string+) - Unique handle identifier for the metaobject within its type.
     #

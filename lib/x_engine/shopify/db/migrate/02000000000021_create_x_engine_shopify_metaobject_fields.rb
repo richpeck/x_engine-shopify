@@ -41,10 +41,10 @@ class CreateXEngineShopifyMetaobjectFields < XEngine::Core::Database::Migration
   def up
     create_table table_name, **table_options do |t|
       t.belongs_to :metaobject,
-                   type: :bigint,
+                   type: :uuid,
                    foreign_key: { to_table: metaobject_table, on_delete: :cascade },
                    null: false,
-                   index: true
+                   index: false
 
       t.string :key, null: false
       t.text :value

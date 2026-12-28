@@ -25,7 +25,8 @@
 # (+XEngine::Shopify::Metaobject+).
 #
 # == Schema Layout Matrix
-# [id]         Bigint primary key.
+# [id]         UUID primary key.
+# [shopify_id] Shopify GraphQL global ID.
 # [shop_id]    Foreign reference binding to the parent shop model. Enforces cascading delete.
 # [type]       Metaobject definition type (e.g. "custom.specifications").
 # [handle]     Unique handle identifier for the metaobject within its type namespace.
@@ -38,19 +39,21 @@ class CreateXEngineShopifyMetaobjects < XEngine::Core::Database::Migration
   #
   # @return [void]
   def up
-    localized_options = table_options.merge(id: :bigint, default: nil)
-
-    create_table table_name, **localized_options do |t|
+    create_table table_name, **table_options do |t|
       t.belongs_to :shop,
                    type: :uuid,
                    foreign_key: { to_table: shop_table, on_delete: :cascade },
                    null: false,
                    index: true
 
+      t.string :shopify_id
       t.string :metaobject_type, null: false
       t.string :handle, null: false
 
       t.timestamps
+
+      # Unique Shopify resource identifier within a shop
+      t.index [:shop_id, :shopify_id], unique: true, name: "idx_xe_shopify_metaobjects_shopify_id"
 
       # Compound index enforcing unique metaobject handles per shop and type
       t.index [:shop_id, :metaobject_type, :handle], unique: true, name: "idx_xe_shopify_metaobjects_unique"
