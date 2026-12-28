@@ -46,10 +46,18 @@ module XEngine
       end
 
       # == Associations
-      belongs_to :product, class_name: "XEngine::Shopify::Product", inverse_of: :options
+      belongs_to :product,
+                 class_name: "XEngine::Shopify::Product",
+                 primary_key: :shopify_id,
+                 foreign_key: :product_id,
+                 inverse_of: :options
       belongs_to :shop, class_name: "XEngine::Shopify::Shop", inverse_of: :product_options, required: false
 
-      has_many :variant_options, class_name: "XEngine::Shopify::VariantOption", dependent: :destroy, inverse_of: :product_option
+      has_many :variant_options,
+               class_name: "XEngine::Shopify::VariantOption",
+               primary_key: :shopify_id,
+               dependent: :destroy,
+               inverse_of: :product_option
       has_many :variants, class_name: "XEngine::Shopify::ProductVariant", through: :variant_options
 
       # == Validations

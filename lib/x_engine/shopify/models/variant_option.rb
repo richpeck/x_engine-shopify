@@ -55,15 +55,19 @@ module XEngine
 
       # @!attribute [rw] variant
       #   @return [XEngine::Shopify::ProductVariant] The parent product variant record.
-      belongs_to :variant, 
-                 class_name: 'XEngine::Shopify::ProductVariant',
-                 foreign_key: 'product_variant_id'
+      belongs_to :variant,
+                 class_name: "XEngine::Shopify::ProductVariant",
+                 primary_key: :shopify_id,
+                 foreign_key: :product_variant_id,
+                 inverse_of: :options
 
       # @!attribute [rw] product_option
       #   @return [XEngine::Shopify::ProductOption] The underlying product option dimension.
-      belongs_to :product_option, 
-                 class_name: 'XEngine::Shopify::ProductOption',
-                 foreign_key: 'product_option_id'
+      belongs_to :product_option,
+                 class_name: "XEngine::Shopify::ProductOption",
+                 primary_key: :shopify_id,
+                 foreign_key: :product_option_id,
+                 inverse_of: :variant_options
 
       # =======================================================================
       # Validations
