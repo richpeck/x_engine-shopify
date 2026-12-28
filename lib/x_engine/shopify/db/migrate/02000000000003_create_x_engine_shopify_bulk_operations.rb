@@ -22,7 +22,8 @@
 # asynchronous GraphQL bulk data extractions running against Shopify's cloud cluster (+XEngine::Shopify::BulkOperation+).
 #
 # == Schema Layout Matrix
-# [id]                 Canonical string primary key storing the extracted Shopify ID or GID string.
+# [id]                 Locally generated UUID primary key.
+# [shopify_id]         The Shopify GraphQL GID identifying the remote bulk operation.
 # [shop_id]            The +uuid+ reference linking the operation to the requesting store.
 # [object_type]        The target Shopify domain model class token (e.g., +"Product"+, +"Collection"+, +"Order"+).
 # [filter]             The raw search/filter criteria string applied to the bulk request (e.g., +"status:active"+).
@@ -45,10 +46,7 @@ class CreateXEngineShopifyBulkOperations < XEngine::Core::Database::Migration
   #
   # @return [void]
   def up 
-    # Allocate :string to id column to allow storing raw string GIDs or UUIDs directly.
-    localized_options = table_options.merge(id: :bigint, default: nil)
-
-    create_table table_name, **localized_options do |t|
+    create_table table_name, **table_options do |t|
       # Multi-tenant relation anchor point
       t.belongs_to :shop, type: :uuid, foreign_key: { to_table: shop_table, on_delete: :cascade }, null: false
 
@@ -58,6 +56,7 @@ class CreateXEngineShopifyBulkOperations < XEngine::Core::Database::Migration
       t.string   :arguments,     null: true # RPECK 06/10/2026 - store root GraphQL arguments (e.g. type handles)
 
       # Shopify Tracking Metadata
+      t.string   :shopify_id,    null: true
       t.string   :status,        null: false, default: "CREATED"
       t.string   :error_code,    null: true
       t.text     :error_message, null: true
@@ -72,8 +71,8 @@ class CreateXEngineShopifyBulkOperations < XEngine::Core::Database::Migration
       t.timestamps 
       t.datetime :completed_at, null: true
 
-      # Multi-column unique index protecting tenant data isolation boundaries
-      t.index [:shop_id, :id], unique: true, name: 'idx_shopify_bulk_ops_on_shop_and_id'
+      # Tenant-scoped uniqueness for the remote Shopify resource identifier
+      t.index [:shop_id, :shopify_id], unique: true, name: 'idx_shopify_bulk_ops_on_shopify_id'
       t.index [:shop_id, :object_type], name: 'idx_shopify_bulk_ops_on_shop_and_object_type'
     end
   end
