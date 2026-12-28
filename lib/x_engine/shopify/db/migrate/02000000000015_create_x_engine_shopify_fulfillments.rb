@@ -23,7 +23,9 @@
 # fulfillment state flags, and delivery courier references (+XEngine::Shopify::Fulfillment+).
 #
 # == Schema Layout Matrix
-# [order_id]         The foreign reference link to the specific parent order record.
+# [id]               Local UUID primary key.
+# [shopify_id]        The full Shopify GraphQL GID for the fulfillment.
+# [order_id]          The full Shopify GraphQL GID of the parent order record.
 # [name]             The human-readable name or identifier of the fulfillment.
 # [status]           The processing or delivery status of the fulfillment.
 # [tracking_company] The name of the shipping carrier or courier company.
@@ -38,18 +40,16 @@ class CreateXEngineShopifyFulfillments < XEngine::Core::Database::Migration
   #
   # @return [void]
   def up
-    # Allocate bigint to id column to override the global UUID default strategy.
-    # Ensures we are able to use the numeric GID from Shopify as the naked table primary key identifier.
-    localized_options = table_options.merge(id: :bigint, default: nil)
+    create_table table_name, **table_options do |t|
 
-    create_table table_name, **localized_options do |t|
+      # Shopify GraphQL resource identifier
+      t.string :shopify_id
 
-      # Strict relationship binding to the parent order record
+      # Shopify GraphQL GID relationship to the parent order record
       t.belongs_to :order,
-                   type: :bigint,
-                   foreign_key: { to_table: order_table, on_delete: :cascade },
+                   type: :string,
                    null: false,
-                   index: true
+                   index: { name: "idx_xe_shopify_fulfillments_order" }
 
       # Operational and Tracking Metrics
       t.string :name
@@ -59,6 +59,8 @@ class CreateXEngineShopifyFulfillments < XEngine::Core::Database::Migration
       # Text blocks to cleanly handle split or serialized delivery tracking pointers
       t.text :tracking_numbers
       t.text :tracking_urls
+
+      t.index :shopify_id, unique: true, name: "idx_xe_shopify_fulfillments_shopify_id"
 
       t.timestamps
     end
@@ -71,13 +73,6 @@ class CreateXEngineShopifyFulfillments < XEngine::Core::Database::Migration
   # @return [String]
   def table_name
     @table_name ||= XEngine::Shopify::Fulfillment.table_name
-  end
-
-  # Resolves the fully namespaced physical table string value for the companion Order resource.
-  #
-  # @return [String]
-  def order_table
-    @order_table ||= XEngine::Shopify::Order.table_name
   end
 
 end
