@@ -15,7 +15,6 @@
 ####################################
 ####################################
 
-
 # frozen_string_literal: true
 
 # = Shopify Product Variant Database Provisioner
@@ -58,7 +57,7 @@ class CreateXEngineShopifyProductVariants < XEngine::Core::Database::Migration
       t.string :shopify_id
 
       # Parent Product Association
-      t.string :product_id, null: false, index: true
+      t.string :product_id, null: false
 
       # Variant Identification Parameters
       t.string  :title, null: false
