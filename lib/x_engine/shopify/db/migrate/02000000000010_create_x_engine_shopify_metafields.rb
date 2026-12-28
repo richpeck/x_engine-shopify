@@ -22,10 +22,11 @@
 # Implements a light, efficient polymorphic structure linked to the parent shop context (+XEngine::Shopify::Metafield+).
 #
 # == Schema Layout Matrix
-# [id]              Primary Key matching Shopify's naked numeric GraphQL GID.
-# [shop_id]         The foreign reference link to the owner shop profile.
+# [id]              Locally generated UUID primary key.
+# [shopify_id]      Shopify Global ID identifying the metafield.
+# [shop_id]         UUID foreign key referencing the owner shop profile.
 # [objectable_type] Polymorphic type string for the owner record.
-# [objectable_id]   Polymorphic identifier for the owner record.
+# [objectable_id]   Shopify GID of the owning resource.
 # [namespace]       Structural namespace grouping key for the metafield.
 # [key]             Unique key identifier for the metafield within its namespace.
 # [value]           Serialized or raw string value of the metafield.
@@ -38,21 +39,23 @@ class CreateXEngineShopifyMetafields < XEngine::Core::Database::Migration
   #
   # @return [void]
   def up
-    # Allocate bigint to id column to override the global UUID default strategy.
-    # Ensures we are able to use the numeric GID from Shopify as the naked table primary key identifier.
-    localized_options = table_options.merge(id: :bigint, default: nil)
+    create_table table_name, **table_options do |t|
 
-    create_table table_name, **localized_options do |t|
+      # Shopify identity
+      t.string :shopify_id
 
       # Parent Store Association Scope Boundary
-      t.belongs_to :shop, 
-                   type: :uuid, 
-                   foreign_key: { to_table: shop_table, on_delete: :cascade }, 
+      t.belongs_to :shop,
+                   type: :uuid,
+                   foreign_key: { to_table: shop_table, on_delete: :cascade },
                    null: false
 
-      # Polymorphic Owner References (Handles Products / ProductVariants via bigint IDs)
-      t.string :objectable_type, null: false
-      t.bigint :objectable_id,   null: false
+      # Polymorphic Owner References (Shopify GIDs)
+      t.belongs_to :objectable,
+                   polymorphic: true,
+                   type: :string,
+                   null: false,
+                   index: false
 
       # Structural Metadata Keyspace
       t.string :namespace, null: false
@@ -60,6 +63,11 @@ class CreateXEngineShopifyMetafields < XEngine::Core::Database::Migration
       t.text   :value,     null: false
 
       t.timestamps
+
+      # Shopify identity lookup.
+      t.index [:shop_id, :shopify_id],
+              unique: true,
+              name: "idx_xe_shopify_metafields_shopify_id"
 
       # Indexes for Polymorphic Queries and Rapid Scans
       t.index [:objectable_type, :objectable_id], 
