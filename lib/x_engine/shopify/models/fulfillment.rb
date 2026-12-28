@@ -51,7 +51,7 @@ module XEngine
           name
           status: displayStatus
           order {
-            legacy_id: legacyResourceId
+            id
           }
           tracking_company: trackingInfo {
             company
@@ -72,9 +72,10 @@ module XEngine
       # ---
 
       # The parent order context tied to this fulfillment sequence.
-      belongs_to :order, 
-                 foreign_key: :order_id, 
-                 class_name: "XEngine::Shopify::Order", 
+      belongs_to :order,
+                 foreign_key: :order_id,
+                 primary_key: :shopify_id,
+                 class_name: "XEngine::Shopify::Order",
                  inverse_of: :fulfillments
 
       # Audit ledger references inherited directly from the companion order sequence.
