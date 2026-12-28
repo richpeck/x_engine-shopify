@@ -52,10 +52,10 @@ module XEngine
           quantity
           sku
           product {
-            id: legacyResourceId
+            id
           }
           variant {
-            id: legacyResourceId
+            id
             sku
             title
             inventoryItem {
@@ -86,9 +86,11 @@ module XEngine
 
       # @!attribute order
       #   @return [XEngine::Shopify::Order] The parent transactional order owning this line item.
-      belongs_to :order, 
-                 class_name: "XEngine::Shopify::Order", 
-                 inverse_of: :line_items, 
+      belongs_to :order,
+                 class_name: "XEngine::Shopify::Order",
+                 foreign_key: :order_id,
+                 primary_key: :shopify_id,
+                 inverse_of: :line_items,
                  required: true
 
       # @!attribute shop
@@ -99,24 +101,29 @@ module XEngine
 
       # @!attribute product
       #   @return [XEngine::Shopify::Product, nil] The catalog product record associated with this item.
-      belongs_to :product, 
-                 class_name: "XEngine::Shopify::Product", 
-                 inverse_of: :line_items, 
+      belongs_to :product,
+                 class_name: "XEngine::Shopify::Product",
+                 foreign_key: :product_id,
+                 primary_key: :shopify_id,
+                 inverse_of: :line_items,
                  required: false
 
       # @!attribute variant
       #   @return [XEngine::Shopify::ProductVariant, nil] The specific product variant option purchased.
-      belongs_to :variant, 
-                 class_name: "XEngine::Shopify::ProductVariant", 
-                 inverse_of: :line_items, 
-                 required: false, 
-                 foreign_key: "product_variant_id"
+      belongs_to :variant,
+                 class_name: "XEngine::Shopify::ProductVariant",
+                 foreign_key: :product_variant_id,
+                 primary_key: :shopify_id,
+                 inverse_of: :line_items,
+                 required: false
 
       # @!attribute refund_line_items
       #   @return [ActiveRecord::Relation<XEngine::Shopify::RefundLineItem>] Associated refund line item tracking rows.
-      has_many :refund_line_items, 
-               class_name: "XEngine::Shopify::RefundLineItem", 
-               inverse_of: :line_item, 
+      has_many :refund_line_items,
+               class_name: "XEngine::Shopify::RefundLineItem",
+               foreign_key: :line_item_id,
+               primary_key: :shopify_id,
+               inverse_of: :line_item,
                dependent: :destroy
 
       # =========================================================================
