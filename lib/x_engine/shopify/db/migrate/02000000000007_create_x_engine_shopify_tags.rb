@@ -21,8 +21,8 @@
 # Generates the target schema required to persist unique tag entities (+XEngine::Shopify::Tag+).
 #
 # == Schema Layout Matrix
-# [id]         Bigint primary key allowing Shopify numeric GIDs or generated sequences.
-# [shop_id]    Foreign reference binding to the owner shop context.
+# [id]         Local UUID primary key.
+# [shop_id]    UUID foreign reference binding to the owner shop context.
 # [name]       The unique plain string token value representing the tag identity.
 # [created_at] Standard ActiveRecord timestamp.
 # [updated_at] Standard ActiveRecord timestamp.
@@ -33,9 +33,7 @@ class CreateXEngineShopifyTags < XEngine::Core::Database::Migration
   #
   # @return [void]
   def up
-    localized_options = table_options.merge(id: :bigint, default: nil)
-
-    create_table table_name, **localized_options do |t|
+    create_table table_name, **table_options do |t|
       t.belongs_to :shop,
                    type: :uuid,
                    foreign_key: { to_table: shop_table, on_delete: :cascade },
