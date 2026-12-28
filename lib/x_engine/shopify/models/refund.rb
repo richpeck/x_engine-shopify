@@ -94,11 +94,21 @@ module XEngine
 
       # @!attribute [r] order
       #   @return [XEngine::Shopify::Order] The parent order entity to which this refund belongs.
-      belongs_to :order, class_name: "XEngine::Shopify::Order", inverse_of: :refunds, required: true
-      
+      belongs_to :order,
+                 class_name: "XEngine::Shopify::Order",
+                 foreign_key: :order_id,
+                 primary_key: :shopify_id,
+                 inverse_of: :refunds,
+                 required: true
+
       # @!attribute [r] refund_line_items
       #   @return [ActiveRecord::Associations::CollectionProxy<XEngine::Shopify::RefundLineItem>] Individual item quantity allocations refunded in this transaction.
-      has_many :refund_line_items, class_name: "XEngine::Shopify::RefundLineItem", dependent: :destroy, inverse_of: :refund
+      has_many :refund_line_items,
+               class_name: "XEngine::Shopify::RefundLineItem",
+               foreign_key: :refund_id,
+               primary_key: :shopify_id,
+               dependent: :destroy,
+               inverse_of: :refund
     end
   end
 end
