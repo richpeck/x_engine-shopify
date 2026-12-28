@@ -36,7 +36,7 @@
 # [total_inventory]   The aggregate quantity calculation total across active tracking locations.
 # [tracks_inventory]  Boolean flag indicating whether the platform monitors allocation metrics.
 # [published_at]      Timestamp marker tracking when the product was published to the online channel.
-# [featured_image_id] External Shopify Global Identifier (GID) string referencing the primary ProductMedia record.
+# [featured_image_id] Shopify GID referencing the primary ProductMedia record.
 # [created_at]        Standard ActiveRecord timestamp.
 # [updated_at]        Standard ActiveRecord timestamp.
 #
@@ -75,7 +75,7 @@ class CreateXEngineShopifyProducts < XEngine::Core::Database::Migration
       # Associations & Publishing Metrics
       t.datetime :published_at # Tracks visibility timeline metrics
       
-      # Associated primary product media asset UUID
+      # Shopify GID for the associated primary product media asset
       t.string :featured_image_id, null: true, index: true
 
       t.timestamps
