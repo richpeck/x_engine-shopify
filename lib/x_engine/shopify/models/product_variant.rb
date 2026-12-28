@@ -4,7 +4,7 @@
 ## |\  \    /  /|\   __  \|\   __  \|\  \|\   __  \|\   ___  \|\___   ___\ 
 ## \ \  \  /  / | \  \|\  \ \  \|\  \ \  \ \  \|\  \ \  \\ \  \|___ \  \_| 
 ##  \ \  \/  / / \ \   __  \ \   _  _\ \  \ \   __  \ \  \\ \  \   \ \  \  
-##   \ \    / /   \ \  \ \  \ \  \\  \\ \  \ \  \ \  \ \  \\ \  \   \ \  \ 
+##   \ \    / /   \ \  \ \  \\  \\ \  \ \  \ \  \ \  \ \  \\ \  \   \ \  \ 
 ##    \ \__/ /     \ \__\ \__\ \__\\ _\\ \__\ \__\ \__\ \__\\ \__\   \ \__\
 ##     \|__|/       \|__|\|__|\|__|\|__|\|__|\|__|\|__|\|__| \|__|    \|__|
 ##                                                                  
@@ -47,7 +47,7 @@ module XEngine
           barcode
           created_at: createdAt
           product_id: product {
-            id: legacyResourceId
+            id
           }
           inventory_policy: inventoryPolicy
           inventory_quantity: inventoryQuantity
@@ -73,8 +73,17 @@ module XEngine
       end
 
       # == Associations
-      belongs_to :product, class_name: "XEngine::Shopify::Product", inverse_of: :variants
-      belongs_to :featured_image, class_name: "XEngine::Shopify::ProductMedia", foreign_key: :featured_media_id, required: false
+      belongs_to :product,
+                 class_name: "XEngine::Shopify::Product",
+                 primary_key: :shopify_id,
+                 foreign_key: :product_id,
+                 inverse_of: :variants
+
+      belongs_to :featured_image,
+                 class_name: "XEngine::Shopify::ProductMedia",
+                 primary_key: :shopify_id,
+                 foreign_key: :featured_media_id,
+                 optional: true
 
       has_one :shop, through: :product, class_name: "XEngine::Shopify::Shop"
 
@@ -83,10 +92,11 @@ module XEngine
 
       has_many :orders, class_name: "XEngine::Shopify::Order", through: :line_items
 
-      # Direct polymorphic media association scoped to Product records
+      # Direct polymorphic media association scoped to ProductVariant records.
       has_many :product_media,
                as: :mediable,
                class_name: "XEngine::Shopify::ProductMedia",
+               primary_key: :shopify_id,
                dependent: :destroy
 
       # == Delegations
