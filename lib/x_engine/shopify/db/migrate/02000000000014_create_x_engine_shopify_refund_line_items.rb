@@ -23,8 +23,10 @@
 # and dynamically modified pricing parameters (+XEngine::Shopify::RefundLineItem+).
 #
 # == Schema Layout Matrix
-# [refund_id]    The foreign reference link to the specific parent refund transaction.
-# [line_item_id] The foreign reference link pointing to the original order line item entry.
+# [id]            Local UUID primary key.
+# [shopify_id]    Shopify's canonical GraphQL global ID for this refund line item.
+# [refund_id]     Shopify GraphQL GID referencing the parent refund.
+# [line_item_id]  Shopify GraphQL GID referencing the original order line item.
 # [quantity]     The specific count footprint of products returned under this specific line.
 # [subtotal]     Decimal column tracking unit cost to guarantee granular VAT recalculation structures.
 # [created_at]   Standard ActiveRecord timestamp.
@@ -36,24 +38,24 @@ class CreateXEngineShopifyRefundLineItems < XEngine::Core::Database::Migration
   #
   # @return [void]
   def up
-    # Allocate bigint to id column to override the global UUID default strategy.
-    # Ensures we are able to use the numeric GID from Shopify as the naked table primary key identifier.
-    localized_options = table_options.merge(id: :bigint, default: nil)
-
-    create_table table_name, **localized_options do |t|
+    create_table table_name, **table_options do |t|
 
       # Strict relationship bindings to parent records
       t.belongs_to :refund,
-                   type: :bigint,
-                   foreign_key: { to_table: refund_table, on_delete: :cascade },
+                   type: :string,
                    null: false,
-                   index: true
+                   index: { name: "idx_xe_shopify_refund_line_items_refund" }
 
       t.belongs_to :line_item,
-                   type: :bigint,
-                   foreign_key: { to_table: line_item_table, on_delete: :cascade },
+                   type: :string,
                    null: false,
-                   index: true
+                   index: { name: "idx_xe_shopify_refund_line_items_line_item" }
+
+      # Shopify's canonical GraphQL identifier for this refund line item.
+      t.string :shopify_id
+
+      # Shopify GID lookup index (globally unique).
+      t.index :shopify_id, unique: true, name: "idx_xe_shopify_refund_line_items_shopify_id"
 
       # Line Quantities & Reverted Monetary Volumes
       t.integer :quantity, null: false, default: 0
