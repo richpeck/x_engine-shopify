@@ -87,6 +87,12 @@ module XEngine
 
       has_one :shop, through: :product, class_name: "XEngine::Shopify::Shop"
 
+      has_many :metafields,
+               as: :objectable,
+               class_name: "XEngine::Shopify::Metafield",
+               primary_key: :shopify_id,
+               dependent: :destroy
+
       has_many :options, class_name: "XEngine::Shopify::VariantOption", dependent: :destroy
       has_many :line_items, class_name: "XEngine::Shopify::LineItem", foreign_key: "product_variant_id", inverse_of: :variant
 
