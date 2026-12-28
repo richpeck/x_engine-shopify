@@ -31,8 +31,18 @@ module XEngine
 
       # == Associations
       # Explicit relation bounds mapping the line reversion profile to core records
-      belongs_to :refund, class_name: "XEngine::Shopify::Refund", inverse_of: :refund_line_items, required: true
-      belongs_to :line_item, class_name: "XEngine::Shopify::LineItem", inverse_of: :refund_line_items, required: true
+      belongs_to :refund,
+                 class_name: "XEngine::Shopify::Refund",
+                 foreign_key: :refund_id,
+                 primary_key: :shopify_id,
+                 inverse_of: :refund_line_items,
+                 required: true
+      belongs_to :line_item,
+                 class_name: "XEngine::Shopify::LineItem",
+                 foreign_key: :line_item_id,
+                 primary_key: :shopify_id,
+                 inverse_of: :refund_line_items,
+                 required: true
     end
   end
 end
