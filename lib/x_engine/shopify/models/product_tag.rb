@@ -28,14 +28,23 @@ module XEngine
       self.table_name = "shopify_product_tags"
 
       # == Associations
-      belongs_to :product, class_name: "XEngine::Shopify::Product", inverse_of: :product_tags
+      belongs_to :product,
+                 class_name: "XEngine::Shopify::Product",
+                 primary_key: :shopify_id,
+                 foreign_key: :product_id,
+                 inverse_of: :product_tags
+      belongs_to :tag,
+                 class_name: "XEngine::Shopify::Tag",
+                 inverse_of: :product_tags
 
       # == Validations
-      validates :name, presence: true
-      validates :name, uniqueness: { scope: :product_id }
+      validates :tag_id, presence: true
+      validates :tag_id, uniqueness: { scope: :product_id }
 
       # == Scopes
-      scope :by_name, ->(tag_name) { where(name: tag_name) }
+      scope :by_name, ->(tag_name) {
+        joins(:tag).where(XEngine::Shopify::Tag.table_name => { name: tag_name })
+      }
     end
   end
 end
