@@ -114,30 +114,35 @@ module XEngine
 
       has_many :line_items,
                foreign_key: :order_id,
+               primary_key: :shopify_id,
                class_name: "XEngine::Shopify::LineItem",
                dependent: :destroy,
                inverse_of: :order
 
       has_many :fulfillments,
                foreign_key: :order_id,
+               primary_key: :shopify_id,
                class_name: "XEngine::Shopify::Fulfillment",
                dependent: :destroy,
                inverse_of: :order
 
       has_many :transactions,
                foreign_key: :order_id,
+               primary_key: :shopify_id,
                class_name: "XEngine::Shopify::OrderTransaction",
                dependent: :destroy,
                inverse_of: :order
 
       has_many :refunds,
                foreign_key: :order_id,
+               primary_key: :shopify_id,
                class_name: "XEngine::Shopify::Refund",
                dependent: :destroy,
                inverse_of: :order
 
       has_many :shipping_line_items,
                foreign_key: :order_id,
+               primary_key: :shopify_id,
                class_name: "XEngine::Shopify::ShippingLineItem",
                dependent: :destroy,
                inverse_of: :order
