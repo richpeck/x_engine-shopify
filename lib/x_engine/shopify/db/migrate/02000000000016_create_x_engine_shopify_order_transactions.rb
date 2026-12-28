@@ -24,7 +24,9 @@
 # gateway tracking references, processing fees, and financial settlement states (+XEngine::Shopify::OrderTransaction+).
 #
 # == Schema Layout Matrix
-# [order_id]       The foreign reference link to the specific parent order transaction.
+# [id]             Local UUID primary key.
+# [shopify_id]     The full Shopify GraphQL GID for this transaction.
+# [order_id]       The full Shopify GraphQL GID of the parent order.
 # [kind]           The type of transaction (e.g., authorization, capture, sale, void, refund).
 # [status]         The processing status state of the transaction.
 # [gateway]        The payment gateway name used to process the transaction.
@@ -40,18 +42,17 @@ class CreateXEngineShopifyOrderTransactions < XEngine::Core::Database::Migration
   #
   # @return [void]
   def up
-    # Allocate bigint to id column to override the global UUID default strategy.
-    # Ensures we are able to use the numeric GID from Shopify as the naked table primary key identifier.
-    localized_options = table_options.merge(id: :bigint, default: nil)
+    create_table table_name, **table_options do |t|
 
-    create_table table_name, **localized_options do |t|
+      # Shopify resource identity
+      t.string :shopify_id
+      t.index :shopify_id, unique: true, name: "idx_xe_shopify_order_transactions_shopify_id"
 
-      # Strict relationship binding to the parent order record
+      # Relationship to the parent order through its Shopify GraphQL GID
       t.belongs_to :order,
-                   type: :bigint,
-                   foreign_key: { to_table: order_table, on_delete: :cascade },
+                   type: :string,
                    null: false,
-                   index: true
+                   index: { name: "idx_xe_shopify_order_transactions_order" }
 
       # Processing Context & Gateway Mappings
       t.string :kind
@@ -75,11 +76,5 @@ class CreateXEngineShopifyOrderTransactions < XEngine::Core::Database::Migration
     @table_name ||= XEngine::Shopify::OrderTransaction.table_name
   end
 
-  # Resolves the fully namespaced physical table string value for the companion Order resource.
-  #
-  # @return [String]
-  def order_table
-    @order_table ||= XEngine::Shopify::Order.table_name
-  end
 
 end
