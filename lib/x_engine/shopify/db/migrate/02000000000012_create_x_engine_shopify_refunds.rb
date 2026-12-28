@@ -54,7 +54,7 @@ class CreateXEngineShopifyRefunds < XEngine::Core::Database::Migration
 
       t.timestamps
 
-      add_index table_name, :shopify_id,
+      t.index :shopify_id,
         unique: true,
         name: "idx_xe_shopify_refunds_shopify_id"
     end
