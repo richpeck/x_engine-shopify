@@ -35,7 +35,7 @@ module XEngine
     #    extracting representation fragments from target domain models, prefixing with search filters, 
     #    and concatenating any additional root arguments.
     # 2. *Standardized GraphQL Polling:* Delegates to +HasGraphQLRepresentation+ polling 
-    #    queries once persisted with a numeric +id+.
+    #    queries using the stored Shopify GraphQL GID in +shopify_id+.
     # 3. *Execution Tracking:* Persists the returned Shopify ID and status atomically 
     #    upon successful API acceptance.
     #
@@ -67,15 +67,6 @@ module XEngine
             partial_data_url: partialDataUrl
           }
         GRAPHQL
-      end
-
-      # Custom reader/writer for id to cleanly extract numeric ID tails from GID strings
-      def id=(value)
-        return super(nil) if value.blank?
-
-        str_val = value.to_s
-        extracted = str_val[/\d+$/] || str_val.split("/").last
-        super(extracted)
       end
 
       # Alias plural 'filters' to the backing 'filter' schema column for API backwards compatibility
