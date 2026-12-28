@@ -25,10 +25,11 @@ module XEngine
     # Shopify resources like Products or ProductVariants, restricted within a parent shop workspace.
     #
     # == Database Attributes
-    # * <tt>id</tt> (+:bigint+) - The naked numeric Shopify GID value serving as the primary key.
-    # * <tt>shop_id</tt> (+:bigint+) - Foreign key matching the parent platform store configuration.
+    # * <tt>id</tt> (+:uuid+) - Locally generated primary key.
+    # * <tt>shopify_id</tt> (+:string+) - Shopify Global ID identifying the metafield.
+    # * <tt>shop_id</tt> (+:uuid+) - Foreign key matching the parent platform store configuration.
     # * <tt>objectable_type</tt> (+:string+) - Polymorphic class discriminator type of the target owner record.
-    # * <tt>objectable_id</tt> (+:bigint+) - Polymorphic foreign key value referencing the target owner record.
+    # * <tt>objectable_id</tt> (+:string+) - Shopify GID of the target owner record.
     # * <tt>namespace</tt> (+:string+) - Structural container grouping key mappings (e.g., "custom").
     # * <tt>key</tt> (+:string+) - Explicit identification token mapped inside the target namespace.
     # * <tt>value</tt> (+:text+) - Long-form string or serialized JSON object payload payload data.
@@ -55,7 +56,7 @@ module XEngine
       belongs_to :shop, class_name: "XEngine::Shopify::Shop", inverse_of: :metafields
       
       # The abstract polymorphic target record containing this metadata payload allocation.
-      belongs_to :objectable, polymorphic: true
+      belongs_to :objectable, polymorphic: true, primary_key: :shopify_id
 
       # == Validations
       validates :namespace, presence: true
