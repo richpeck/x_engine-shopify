@@ -2,12 +2,12 @@
 ################################################################
 ################################################################
 ##   ________  ________  ___       ___       _______   ________ _________  ___  ________  ________      
-##  |\   ____\|\   __  \|\  \     |\  \     |\  ___ \ |\   ____\\___   ___\\  \|\   __  \|\   ___  \    
-##  \ \  \___|\ \  \|\  \ \  \    \ \  \    \ \   __/|\ \  \___\|___ \  \_\ \  \ \  \|\  \ \  \\ \  \   
-##   \ \  \    \ \  \\\  \ \  \    \ \  \    \ \  \_|/_\ \  \       \ \  \ \ \  \ \  \\\  \ \  \\ \  \  
-##    \ \  \____\ \  \\\  \ \  \____\ \  \____\ \  \_|\ \ \  \____   \ \  \ \ \  \ \  \\\  \ \  \\ \  \ 
-##     \ \_______\ \_______\ \_______\ \_______\ \_______\ \_______\  \ \__\ \ \__\ \_______\ \__\\ \__\
-##      \|_______|\|_______|\|_______|\|_______|\|_______|\|_______|   \|__|  \|__|\|_______|\|__| \|__|
+##  |\\   ____\\|\\   __  \\|\\  \\     |\\  \\     |\\  ___ \\ |\\   ____\\\\___   ___\\\\  \\|\\   __  \\|\\   ___  \\    
+##  \\ \\  \\___|\\ \\  \\|\\  \\ \\  \\    \\ \\  \\    \\ \\   __/|\\ \\  \\___\\|___ \\  \\_\\ \\  \\ \\  \\|\\  \\ \\  \\\\ \\  \\   
+##   \\ \\  \\    \\ \\  \\\\\\  \\ \\  \\    \\ \\  \\    \\ \\  \\_|/_\\ \\  \\       \\ \\  \\ \\ \\  \\ \\  \\\\\\  \\ \\  \\\\ \\  \\  
+##    \\ \\  \\____\\ \\  \\\\\\  \\ \\  \\____\\ \\  \\____\\ \\  \\_|\\ \\ \\  \\____   \\ \\  \\ \\ \\  \\ \\  \\\\\\  \\ \\  \\\\ \\  \\ 
+##     \\ \\_______\\ \\_______\\ \\_______\\ \\_______\\ \\_______\\ \\_______\\  \\ \\__\\ \\ \\__\\ \\_______\\ \\__\\\\ \\__\\
+##      \\|_______|\\|_______|\\|_______|\\|_______|\\|_______|\\|_______|   \\|__|  \\|__|\\|_______|\\|__| \\|__|
 ##  --
 ##  RPECK 18/01/2024 - Collection object
 ##  Provides the base data-set for a collection
@@ -27,7 +27,7 @@ module XEngine
     # synchronized directly down from the Shopify Admin API gateway layer.
     #
     # == Lifecycle Integration
-    # This resource handles automatic handle synchronization utilizing the {XEngine::Shopify::HasHandle} 
+    # This resource handles automatic handle synchronization utilizing the {XEngine::Shopify::HasHandle}
     # concern, and exposes its standardized field selection footprint via {XEngine::Shopify::HasGraphQLRepresentation}.
     #
     class Collection < XEngine::Core::Model
@@ -42,17 +42,15 @@ module XEngine
       expose_graphql single: :collection, multiple: :collections do
         <<~GRAPHQL
           __typename
-          id 
+          id
           legacy_id: legacyResourceId
-          title 
-          handle 
+          title
+          handle
           products_count: productsCount {
             count
           }
           body_html: descriptionHtml
-
           sort_order: sortOrder
-
           image {
             id
           }
@@ -62,7 +60,17 @@ module XEngine
       # == Associations
       belongs_to :shop, class_name: "XEngine::Shopify::Shop", inverse_of: :collections
 
-      has_and_belongs_to_many :products, -> { distinct }, class_name: "XEngine::Shopify::Product"
+      has_many :collection_products,
+               class_name: "XEngine::Shopify::ProductCollection",
+               primary_key: :shopify_id,
+               dependent: :destroy,
+               inverse_of: :collection
+
+      has_many :products,
+               -> { distinct },
+               through: :collection_products,
+               class_name: "XEngine::Shopify::Product"
+
       has_many :variants, class_name: "XEngine::Shopify::ProductVariant", through: :products
 
       # == Validations
