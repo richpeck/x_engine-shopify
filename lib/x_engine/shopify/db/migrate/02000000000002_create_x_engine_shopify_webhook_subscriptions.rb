@@ -68,10 +68,6 @@ class CreateXEngineShopifyWebhookSubscriptions < XEngine::Core::Database::Migrat
       t.text   :filter, null: true
       t.text   :fields, null: true
 
-      # State & Operational Tracking
-      t.string :status, null: false, default: "disabled"
-      t.text   :notes
-
       t.timestamps
 
       # Remote identity is unique within each tenant shop.

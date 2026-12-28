@@ -91,16 +91,6 @@ module XEngine
                  inverse_of: :webhook_subscriptions
 
       # ---
-      # :section: Status
-      # ---
-
-      # Tracks the local lifecycle state independently of Shopify's remote subscription ID.
-      enum :status, {
-        disabled: "disabled",
-        enabled: "enabled"
-      }, default: :disabled
-
-      # ---
       # :section: Validations
       # ---
 
