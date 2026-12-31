@@ -18,25 +18,33 @@
 
 # frozen_string_literal: true
 
+require "json"
+require "net/http"
+require "uri"
+
 module XEngine
   module Shopify
     # = Shopify Shop Model
     #
-    # Represents a Shopify store tenant within the XEngine ecosystem. This model uses the 
-    # canonical +myshopify_domain+ as its primary immutable anchor for routing, while 
-    # serving as the core cryptographic and multi-tenant parent scoping context for webhooks,
-    # product media, transactions, and synchronous platform entity data pipelines.
+    # Represents a Shopify store tenant within the XEngine ecosystem. This model uses the
+    # canonical +myshopify_domain+ as its primary immutable anchor for routing, while
+    # serving as the core multi-tenant parent scoping context for Shopify resources.
     #
     # == Key Architectural Responsibilities
-    # * *Polymorphic Credential Anchor:* Binds to a polymorphically-owned +XEngine::Core::Credential+ row handling encrypted access tokens.
-    # * *API Client Factory:* Encapsulates thread-isolated session generation and memoized access to REST and GraphQL Admin API clients.
-    # * *GraphQL Hydration Integration:* Declares field mappings consumed by +HasGraphQLRepresentation+ for automated remote metadata synchronization.
-    # * *Webhook Endpoint Resolution:* Constructs tenant-scoped callback URLs targeting the +/api/v1/:resource/webhook+ ingress route.
+    # * *OAuth Lifecycle:* Manages shop-specific access and refresh tokens, including
+    #   token expiry and refresh-token rotation.
+    # * *API Client Factory:* Encapsulates session generation and memoized access to REST
+    #   and GraphQL Admin API clients.
+    # * *GraphQL Hydration Integration:* Declares field mappings consumed by
+    #   +HasGraphQLRepresentation+ for automated remote metadata synchronization.
     #
     class Shop < XEngine::Core::Model
       include XEngine::Shopify::HasGraphQLRepresentation
 
-      # == GraphQL Layout Declarations
+      # =========================================================================
+      # GraphQL Layout
+      # =========================================================================
+
       # Binds endpoints, custom selection fragments, and default pipeline filters
       # utilized during automated GraphQL metadata hydration sweeps.
       expose_graphql single: :shop do
@@ -53,80 +61,64 @@ module XEngine
         GRAPHQL
       end
 
-      # ---
-      # :section: Associations
-      # ---
-
-      # Polymorphic single-credential association pointing to the shared secure authentication matrix.
-      #
-      # Destroying a shop cascades directly to purge its attached credential record from the core system.
-      #
-      # @return [XEngine::Core::Credential, nil]
-      has_one :credential, 
-              as: :owner, 
-              class_name: "XEngine::Core::Credential", 
-              dependent: :destroy
-
-      # Permits nested assignment during single-pass atomic provisioning operations.
-      accepts_nested_attributes_for :credential
-
-      # Expose underlying credential readers and writers directly on the shop instance via proxy builder.
-      delegate :access_token, :access_token=,
-               :client_id, :client_id=,
-               :client_secret, :client_secret=,
-               to: :credential_or_build
-
-      # Explicit mapping for irregular pluralizations to prevent unwanted ActiveSupport inflections.
-      ASSOCIATION_CLASS_OVERRIDES = {
-        product_media: "ProductMedia"
-      }.freeze
+      # =========================================================================
+      # Associations
+      # =========================================================================
 
       # Core domain associations scoped directly to this store instance.
-      #
-      # Generates dependent destroy associations for:
-      # * +collections+ (+XEngine::Shopify::Collection+)
-      # * +products+ (+XEngine::Shopify::Product+)
-      # * +orders+ (+XEngine::Shopify::Order+)
-      # * +bulk_operations+ (+XEngine::Shopify::BulkOperation+)
-      # * +webhooks+ (+XEngine::Shopify::Webhook+)
-      # * +product_media+ (+XEngine::Shopify::ProductMedia+)
-      # * +metafields+ (+XEngine::Shopify::Metafield+)
-      #
-      # Destroying a shop cascades immediately to purge all attached records across these collections.
-      #
-      # @return [ActiveRecord::Associations::CollectionProxy]
-      %i[
-        collections
-        products
-        orders
-        bulk_operations
-        webhook_subscriptions
-        product_media
-        metafields
-        metaobjects
-      ].each do |assoc|
-        target_class_name = ASSOCIATION_CLASS_OVERRIDES[assoc] || assoc.to_s.classify
+      # Destroying a shop cascades to its associated records.
 
-        has_many assoc,
-                 class_name: "XEngine::Shopify::#{target_class_name}",
-                 foreign_key: :shop_id,
-                 inverse_of: :shop,
-                 dependent: :destroy
-      end
+      has_many :collections,
+               class_name: "XEngine::Shopify::Collection",
+               inverse_of: :shop,
+               dependent: :destroy
 
-      # ---
-      # :section: Validations
-      # ---
+      has_many :products,
+               class_name: "XEngine::Shopify::Product",
+               inverse_of: :shop,
+               dependent: :destroy
 
-      validates :credential, presence: true
+      has_many :orders,
+               class_name: "XEngine::Shopify::Order",
+               inverse_of: :shop,
+               dependent: :destroy
+
+      has_many :bulk_operations,
+               class_name: "XEngine::Shopify::BulkOperation",
+               inverse_of: :shop,
+               dependent: :destroy
+
+      has_many :webhook_subscriptions,
+               class_name: "XEngine::Shopify::WebhookSubscription",
+               inverse_of: :shop,
+               dependent: :destroy
+
+      has_many :product_media,
+               class_name: "XEngine::Shopify::ProductMedia",
+               inverse_of: :shop,
+               dependent: :destroy
+
+      has_many :metafields,
+               class_name: "XEngine::Shopify::Metafield",
+               inverse_of: :shop,
+               dependent: :destroy
+
+      has_many :metaobjects,
+               class_name: "XEngine::Shopify::Metaobject",
+               inverse_of: :shop,
+               dependent: :destroy
+
+      # =========================================================================
+      # Validations
+      # =========================================================================
+
       validates :myshopify_domain, presence: true, uniqueness: true
 
-      # ---
-      # :section: API Client & Session Interface
-      # ---
+      # =========================================================================
+      # API Client & Session Interface
+      # =========================================================================
 
-      # Instantiates a clean, thread-isolated API session block for outbound API execution calls
-      # without binding credentials directly to a shared system global state.
+      # Instantiates a Shopify API session for outbound API execution calls.
       #
       # @return [ShopifyAPI::Auth::Session] Active API authorization session configured with store context.
       def to_shopify_session
@@ -169,68 +161,106 @@ module XEngine
         @rest_client    = nil
       end
 
-      # ---
-      # :section: Webhook Endpoint Resolution
-      # ---
+      # =========================================================================
+      # OAuth Lifecycle
+      # =========================================================================
 
-      # Generates the fully-qualified HTTPS callback URL for webhook ingestion.
-      #
-      # Translates the target resource or topic string (e.g., +"PRODUCTS_UPDATE"+ or +"products/update"+ -> +"products"+)
-      # to match the engine's standard webhook ingress routing table:
-      #   <app_domain>/api/v1/:resource/webhook
-      #
-      # @param topic_or_resource [String, Symbol, nil] Optional topic (e.g., +"PRODUCTS_UPDATE"+, +"products/update"+) or resource identifier.
-      # @return [String] Fully qualified HTTPS callback URI (e.g., +"https://app.example.com/api/v1/products/webhook"+).
-      #
-      def webhook_callback_url(topic_or_resource = nil)
-        raw_string = topic_or_resource.to_s.downcase
-
-        # Extract primary resource token across GQL Enums (BULK_OPERATIONS_FINISH -> bulk_operations),
-        # REST topics (products/update -> products), or raw names
-        resource = if raw_string.include?("/")
-                     raw_string.split("/").first
-                   elsif raw_string.include?("_")
-                     raw_string.rpartition("_").first
-                   else
-                     raw_string
-                   end.presence || "webhooks"
-
-        client = XEngine::Application["shopify"] rescue XEngine::Shopify::Client.new
-
-        client.callback_url_for("api/v1/#{resource}/webhook")
-      end
-
-      # ---
-      # :section: Instance Helpers
-      # ---
-
-      # Evaluates whether the currently stored OAuth token is valid and safe for outbound requests,
-      # enforcing a defensive 5-minute buffer window prior to formal API token expiration.
+      # Evaluates whether the currently stored OAuth access token is valid and safe for
+      # outbound requests, enforcing a defensive 5-minute buffer before expiration.
       #
       # @return [Boolean] +true+ if the token is present and unexpired; +false+ otherwise.
       def access_token_valid?
-        access_token.present? && (
-          api_expires.blank? || api_expires > 5.minutes.from_now
-        )
+        access_token.present? &&
+          access_token_expires_at.present? &&
+          access_token_expires_at > 5.minutes.from_now
       end
 
-      # Helper profile evaluator confirming whether a targeted webhook topic is natively
-      # compatible with this shop's currently locked API core version string context.
+      # Refreshes the shop's OAuth access token using its stored refresh token.
       #
-      # @param topic [String] Lowercase wire format token (e.g., <tt>"products/update"</tt>).
-      # @return [Boolean] +true+ if the topic is supported by the designated API version; +false+ otherwise.
-      def webhook_compatible?(topic)
-        XEngine::Shopify::Webhooks::Registry.compatible?(topic, api_version)
-      end
-
-      private
-
-      # Defensive credential resolution proxy ensuring an associated credential instance exists
-      # prior to setting nested properties directly.
+      # Uses a database row lock to prevent concurrent refresh attempts from
+      # exchanging the same refresh token. Shopify rotates both tokens on every
+      # successful refresh, so the replacement pair is persisted together.
       #
-      # @return [XEngine::Core::Credential]
-      def credential_or_build
-        credential || build_credential
+      # @return [Shop] The shop with its refreshed OAuth credentials.
+      # @raise [RuntimeError] If the refresh token is missing, expired, or Shopify rejects the request.
+      def refresh_access_token
+        with_lock do
+          # Another process may have refreshed the token while this process waited.
+          next if access_token_valid?
+
+          raise "Shopify refresh token is missing." if refresh_token.blank?
+
+          if refresh_token_expires_at.blank? || refresh_token_expires_at <= Time.current
+            raise "Shopify refresh token has expired; the shop must be re-authorized."
+          end
+
+          client = XEngine::Application["shopify"]
+
+          raise "Shopify API key is not configured." if client.config.api_key.blank?
+          raise "Shopify API secret is not configured." if client.config.api_secret.blank?
+
+          uri = URI::HTTPS.build(
+            host: myshopify_domain,
+            path: "/admin/oauth/access_token"
+          )
+
+          params = {
+            client_id: client.config.api_key,
+            client_secret: client.config.api_secret,
+            grant_type: "refresh_token",
+            refresh_token: refresh_token
+          }
+
+          response = Net::HTTP.start(
+            uri.host,
+            uri.port,
+            use_ssl: true,
+            open_timeout: 5,
+            read_timeout: 15
+          ) do |http|
+            request = Net::HTTP::Post.new(uri)
+            request["Content-Type"] = "application/x-www-form-urlencoded"
+            request["Accept"] = "application/json"
+            request.body = URI.encode_www_form(params)
+
+            http.request(request)
+          end
+
+          payload = begin
+            JSON.parse(response.body)
+          rescue JSON::ParserError
+            raise "Shopify returned an invalid token response (HTTP #{response.code})."
+          end
+
+          unless response.is_a?(Net::HTTPSuccess)
+            error = payload["error_description"] || payload["error"] || response.message
+            raise "Shopify token refresh failed (HTTP #{response.code}): #{error}"
+          end
+
+          access_expires_in = Integer(payload.fetch("expires_in"))
+          refresh_expires_in = Integer(payload.fetch("refresh_token_expires_in"))
+
+          new_access_token = payload.fetch("access_token")
+          new_refresh_token = payload.fetch("refresh_token")
+
+          unless new_access_token.present? &&
+                 new_refresh_token.present? &&
+                 access_expires_in.positive? &&
+                 refresh_expires_in.positive?
+            raise "Shopify returned incomplete or invalid token credentials."
+          end
+
+          update!(
+            access_token: new_access_token,
+            access_token_expires_at: Time.current + access_expires_in.seconds,
+            refresh_token: new_refresh_token,
+            refresh_token_expires_at: Time.current + refresh_expires_in.seconds
+          )
+
+          clear_api_clients!
+        end
+
+        self
       end
     end
   end
