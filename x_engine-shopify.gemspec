@@ -59,7 +59,7 @@ Gem::Specification.new do |spec|
   # == Dependencies
   
   # The official Shopify library for API and Session management
-  spec.add_dependency 'shopify_api', '~> 16.2'
+  spec.add_dependency 'shopify_api', '>= 16.5'
   
   # Type-safe object boundaries and attributes constraints for metadata management
   spec.add_dependency "dry-struct", "~> 1.6"
