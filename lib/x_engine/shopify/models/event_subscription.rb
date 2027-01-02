@@ -2,12 +2,12 @@
 ################################################################
 ################################################################
 ##   _______   ___      ___ _______   ________   _________   
-##  |\\  ___ \\ |\\  \\    /  /|\\  ___ \\ |\\   ___  \\|\\___   ___\\ 
-##  \\ \\   __/|\\ \\  \\  /  / | \\   __/|\\ \\  \\\\ \\  \\|___ \\  \\_| 
-##   \\ \\  \\_|/_\\ \\  \\/  / / \\ \\  \\_|/_\\ \\  \\\\ \\  \\   \\ \\  \\  
-##    \\ \\  \\_|\\ \\ \\    / /   \\ \\  \\_|\\ \\ \\  \\\\ \\  \\   \\ \\  \\ 
-##     \\ \\_______\\ \\__/ /     \\ \\_______\\ \\__\\\\ \\__\\   \\ \\__\\
-##      \\|_______|\\|__|/       \\|_______|\\|__| \\|__|    \\|__|
+##  |\  ___ \ |\  \    /  /|\  ___ \ |\   ___  \|\___   ___\ 
+##  \ \   __/|\ \  \  /  / | \   __/|\ \  \\ \  \|___ \  \_| 
+##   \ \  \_|/_\ \  \/  / / \ \  \_|/_\ \  \\ \  \   \ \  \  
+##    \ \  \_|\ \ \    / /   \ \  \_|\ \ \  \\ \  \   \ \  \ 
+##     \ \_______\ \__/ /     \ \_______\ \__\\ \__\   \ \__\
+##      \|_______|\|__|/       \|_______|\|__| \|__|    \|__|    
 ##  --
 ##  RPECK 02/01/2027 - Shopify Event Subscription Model
 ##  Manages multi-tenant Event subscription configurations
@@ -29,6 +29,13 @@ module XEngine
     # The +query+ attribute defines the resource representation Shopify delivers.
     #
     class EventSubscription < XEngine::Core::Model
+
+      include XEngine::Shopify::Concerns::GraphQLExecutable
+
+      # =========================================================================
+      # GraphQL Documents
+      # =========================================================================
+
       REGISTER_MUTATION = <<~GRAPHQL.freeze
         mutation EventSubscriptionsSet($eventSubscriptions: [EventSubscriptionInput!]!) {
           eventSubscriptionsSet(eventSubscriptions: $eventSubscriptions) {
@@ -70,16 +77,28 @@ module XEngine
         }
       GRAPHQL
 
+      # =========================================================================
+      # Associations
+      # =========================================================================
+
       belongs_to :shop,
                  foreign_key: :shop_id,
                  class_name: "XEngine::Shopify::Shop",
                  inverse_of: :event_subscriptions
+
+      # =========================================================================
+      # Validations
+      # =========================================================================
 
       validates :handle,
                 presence: true,
                 uniqueness: { scope: :shop_id }
 
       validates :topic, :uri, presence: true
+
+      # =========================================================================
+      # Registration
+      # =========================================================================
 
       # Creates or replaces this subscription in the authenticated Shopify shop.
       #
@@ -88,19 +107,22 @@ module XEngine
       #
       # @return [EventSubscription] This subscription.
       # @raise [ActiveRecord::RecordInvalid] If the local configuration is invalid.
-      # @raise [RuntimeError] If Shopify rejects the registration.
+      # @raise [GraphQLExecutable::ExecutionError] If Shopify rejects registration.
       def register!
         validate!
 
-        data = graphql_data!(
-          REGISTER_MUTATION,
-          eventSubscriptions: [registration_attributes]
+        result = execute_graphql(
+          query: REGISTER_MUTATION,
+          variables: {
+            eventSubscriptions: [registration_attributes]
+          },
+          result_key: "eventSubscriptionsSet"
         )
 
-        payload = data.fetch("eventSubscriptionsSet")
-        raise_user_errors!(payload.fetch("userErrors"))
-
-        raise "Shopify did not return the registered event subscription." if payload["eventSubscriptions"].blank?
+        if result["eventSubscriptions"].blank?
+          raise GraphQLExecutable::ExecutionError,
+                ["Shopify did not return the registered event subscription."]
+        end
 
         self
       end
@@ -108,15 +130,15 @@ module XEngine
       # Deletes this subscription from the authenticated Shopify shop.
       #
       # @return [EventSubscription] This subscription.
-      # @raise [RuntimeError] If Shopify rejects the deletion.
+      # @raise [GraphQLExecutable::ExecutionError] If Shopify rejects deletion.
       def unregister!
-        data = graphql_data!(
-          UNREGISTER_MUTATION,
-          handle: handle
+        execute_graphql(
+          query: UNREGISTER_MUTATION,
+          variables: {
+            handle: handle
+          },
+          result_key: "eventSubscriptionDelete"
         )
-
-        payload = data.fetch("eventSubscriptionDelete")
-        raise_user_errors!(payload.fetch("userErrors"))
 
         self
       end
@@ -124,17 +146,23 @@ module XEngine
       # Checks whether Shopify currently has this subscription registered.
       #
       # @return [Boolean] +true+ when Shopify returns a subscription for this handle.
-      # @raise [RuntimeError] If the Shopify query fails.
+      # @raise [GraphQLExecutable::ExecutionError] If the Shopify query fails.
       def registered?
-        data = graphql_data!(
-          REGISTERED_QUERY,
-          handle: handle
+        data = execute_graphql(
+          query: REGISTERED_QUERY,
+          variables: {
+            handle: handle
+          }
         )
 
         data["eventSubscription"].present?
       end
 
       private
+
+      # =========================================================================
+      # GraphQL Helpers
+      # =========================================================================
 
       # Builds the complete configuration expected by EventSubscriptionInput.
       #
@@ -151,42 +179,6 @@ module XEngine
         }
       end
 
-      # Executes a GraphQL request and returns its data, raising top-level errors.
-      #
-      # @param document [String] GraphQL query or mutation document.
-      # @param variables [Hash] GraphQL variables.
-      # @return [Hash] GraphQL response data.
-      def graphql_data!(document, **variables)
-        response = shop.graphql_client.query(
-          query: document,
-          variables: variables
-        )
-
-        body = response.body
-        errors = body["errors"] || []
-
-        if errors.any?
-          messages = errors.map { |error| error["message"] }.compact
-          raise "Shopify GraphQL error: #{messages.join("; ")}"
-        end
-
-        body.fetch("data")
-      end
-
-      # Raises when Shopify returns mutation-level user errors.
-      #
-      # @param errors [Array<Hash>] Shopify mutation user errors.
-      # @return [void]
-      def raise_user_errors!(errors)
-        return if errors.blank?
-
-        messages = errors.map do |error|
-          field = Array(error["field"]).join(".")
-          [field.presence, error["message"]].compact.join(": ")
-        end
-
-        raise "Shopify event subscription error: #{messages.join("; ")}"
-      end
     end
   end
 end

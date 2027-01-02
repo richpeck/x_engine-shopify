@@ -19,98 +19,30 @@
 
 # frozen_string_literal: true
 
-require "active_support/core_ext/string/indent"
-require "tempfile"
-
 module XEngine
   module Shopify
     # = Shopify Bulk Operation Model
     #
-    # Tracks asynchronous GraphQL bulk data operations initiated against Shopify's cloud 
-    # infrastructure. This model encapsulates bulk operation tracking, query generation, 
-    # network dispatching, and streaming remote JSONL payload files to local temporary files.
+    # Tracks asynchronous GraphQL bulk data operations initiated against Shopify's cloud
+    # infrastructure. The complete GraphQL query is supplied by the frontend and stored
+    # locally. This model manages submission, execution tracking and retrieval of the
+    # resulting JSONL payload.
     #
     # == Key Responsibilities
-    # 1. *Query Construction:* Dynamically builds Shopify-compliant GraphQL bulk queries by 
-    #    extracting representation fragments from target domain models, prefixing with search filters, 
-    #    and concatenating any additional root arguments.
-    # 2. *Standardized GraphQL Polling:* Delegates to +HasGraphQLRepresentation+ polling 
-    #    queries using the stored Shopify GraphQL GID in +shopify_id+.
-    # 3. *Execution Tracking:* Persists the returned Shopify ID and status atomically 
-    #    upon successful API acceptance.
+    # 1. *Query Storage:* Stores the complete frontend-defined GraphQL query.
+    # 2. *Execution:* Submits the stored query to Shopify.
+    # 3. *Tracking:* Records the returned Shopify ID and execution status.
+    # 4. *Retrieval:* Downloads the resulting JSONL payload for local processing.
     #
     # == Example Usage
     #    bulk_op = shop.bulk_operations.build(
-    #      object_type: "XEngine::Shopify::Metaobject",
-    #      filter: "updated_at:>2026-01-01",
-    #      arguments: 'type: "my_metaobject_type"'
+    #      query: graphql_query
     #    )
+    #    bulk_op.run
     #
     class BulkOperation < XEngine::Core::Model
-      include XEngine::Shopify::HasGraphQLRepresentation
 
-      # == GraphQL Layout Declarations
-      # Exposes local model attributes back to GraphQL nodes when fetching operation state.
-      expose_graphql single: :node, mutation: :bulkOperationRunQuery do
-        <<~GRAPHQL
-          __typename
-          ... on BulkOperation {
-            id
-            status
-            error_code:        errorCode
-            created_at:        createdAt
-            completed_at:      completedAt
-            object_count:      objectCount
-            root_object_count: rootObjectCount
-            file_size:         fileSize
-            url
-            partial_data_url: partialDataUrl
-          }
-        GRAPHQL
-      end
-
-      # Alias plural 'filters' to the backing 'filter' schema column for API backwards compatibility
-      alias_attribute :filters, :filter
-
-      # Custom writer for +object_type+ to immediately resolve and construct the GraphQL query
-      # if assigned or modified after initialization.
-      #
-      # === Parameters
-      # * +value+ [+String+, +Class+] - The class name or class object representing the target model.
-      #
-      # === Returns
-      # * [+String+, +Class+] The assigned value.
-      #
-      def object_type=(value)
-        super
-        resolve_and_set_query if object_type.present?
-      end
-
-      # Custom writer for +filter+ to re-compile the outbound query document on assignment.
-      #
-      # === Parameters
-      # * +value+ [+String+, +nil+] - Search filter query string passed to Shopify GQL search.
-      #
-      # === Returns
-      # * [+String+, +nil+] The assigned filter value.
-      #
-      def filter=(value)
-        super
-        resolve_and_set_query if object_type.present?
-      end
-
-      # Custom writer for +arguments+ to re-compile the outbound query document on assignment.
-      #
-      # === Parameters
-      # * +value+ [+String+, +nil+] - Additional argument string concatenated after the query filter (e.g., 'type: "author"').
-      #
-      # === Returns
-      # * [+String+, +nil+] The assigned arguments value.
-      #
-      def arguments=(value)
-        super
-        resolve_and_set_query if object_type.present?
-      end
+      include XEngine::Shopify::Concerns::GraphQLExecutable
 
       # ---
       # :section: Associations
@@ -127,92 +59,84 @@ module XEngine
       # ---
 
       validates :shop, presence: true
-      validates :object_type, presence: true
+      validates :query, presence: true
 
       # ---
-      # :section: Lifecycle Hooks
+      # :section: Class Attributes
       # ---
 
-      after_initialize :resolve_and_set_query, if: -> { query.blank? && object_type.present? }
+      RUN_MUTATION = <<~GRAPHQL
+        mutation BulkOperationRunQuery($query: String!) {
+          bulkOperationRunQuery(query: $query) {
+            bulkOperation {
+              id
+              status
+            }
+            userErrors {
+              field
+              message
+            }
+          }
+        }
+      GRAPHQL
 
       # ---
       # :section: Instance Methods
       # ---
 
-      # Helper indicating if the bulk operation execution has completed successfully on Shopify.
+      # Submits the stored GraphQL query to Shopify as a bulk operation.
       #
-      # === Returns
-      # * [+Boolean+] +true+ if status is equal to +"completed"+ (case-insensitive), otherwise +false+.
+      # @return [Boolean] Whether Shopify accepted the operation.
+      #
+      def run
+        raise XEngine::Shopify::Concerns::GraphQLExecutable::ExecutionError,
+              ["Bulk operation has already been submitted."] if shopify_id.present?
+
+        raise ActiveRecord::RecordInvalid, self unless valid?
+
+        result = execute_graphql(
+          query: RUN_MUTATION,
+          variables: { query: query },
+          result_key: "bulkOperationRunQuery"
+        )
+
+        operation = result["bulkOperation"]
+
+        if operation.blank?
+          raise XEngine::Shopify::Concerns::GraphQLExecutable::ExecutionError,
+                ["Shopify returned no bulk operation."]
+        end
+
+        update!(
+          shopify_id: operation["id"],
+          status: operation["status"],
+          error_code: nil,
+          error_message: nil
+        )
+
+        true
+      end
+
+      # Indicates whether the Shopify bulk operation has completed successfully.
+      #
+      # @return [Boolean]
       #
       def completed?
         status.to_s.downcase == "completed"
       end
 
-      # Checks if the remote JSONL download URL has expired.
+      # Checks whether the remote JSONL download URL has expired.
       #
-      # Shopify bulk operation download URLs are ephemeral and expire strictly 7 days 
-      # after completion. Evaluates the URL presence and tests timestamp age against 7 days ago.
+      # Shopify bulk operation download URLs are ephemeral and expire strictly
+      # seven days after completion.
       #
-      # === Returns
-      # * [+Boolean+] +true+ if URL is blank or completion timestamp is older than 7 days, otherwise +false+.
+      # @return [Boolean]
       #
       def url_expired?
         return true if url.blank?
 
         timestamp = completed_at || updated_at || created_at
         timestamp.blank? || timestamp < 7.days.ago
-      end
-
-      private
-
-      # Resolves the target model class and constructs the formatted Shopify bulk GraphQL query string.
-      #
-      # Inspects +object_type+ to obtain the target class's root GraphQL field name and selection set 
-      # from +_graphql_query_block+. Always includes the +query:+ filter argument first, and appends 
-      # any extra custom +arguments+ string right after it.
-      #
-      # === Returns
-      # * [+String+] The compiled query string written directly to the +query+ attribute.
-      #
-      def resolve_and_set_query
-        return if object_type.blank?
-
-        target_klass = object_type.is_a?(Class) ? object_type : Object.const_get(object_type.to_s)
-
-        root_field = if target_klass.respond_to?(:graphql_endpoint) && target_klass.graphql_endpoint(:multiple).present?
-                       target_klass.graphql_endpoint(:multiple)
-                     elsif target_klass.respond_to?(:graphql_root_field)
-                       target_klass.graphql_root_field
-                     else
-                       target_klass.model_name.element.pluralize
-                     end
-
-        selection = target_klass.graphql_query.indent(8)
-        
-        # Explicitly read attributes to capture unsaved in-memory changes
-        raw_filter = read_attribute(:filter).presence || filter.presence
-        active_filter = raw_filter || (target_klass.respond_to?(:graphql_default_filter) ? target_klass.graphql_default_filter : nil)
-
-        raw_args = read_attribute(:arguments).presence || arguments.presence
-
-        # Ensure 'query' is always first, followed by any additional argument strings concatenated
-        arg_parts = []
-        arg_parts << "query: #{active_filter.strip.to_json}" if active_filter.present?
-        arg_parts << raw_args.strip if raw_args.present?
-
-        query_arguments = arg_parts.any? ? "(#{arg_parts.join(', ')})" : ""
-
-        self.query = <<~GRAPHQL.strip
-          {
-            #{root_field}#{query_arguments} {
-              edges {
-                node {
-          #{selection}
-                }
-              }
-            }
-          }
-        GRAPHQL
       end
 
     end
