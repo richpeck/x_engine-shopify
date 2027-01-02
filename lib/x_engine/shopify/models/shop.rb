@@ -18,10 +18,6 @@
 
 # frozen_string_literal: true
 
-require "json"
-require "net/http"
-require "uri"
-
 module XEngine
   module Shopify
     # = Shopify Shop Model
@@ -169,14 +165,14 @@ module XEngine
           access_token_expires_at > 5.minutes.from_now
       end
 
-      # Refreshes the shop's OAuth access token using its stored refresh token.
+      # Refreshes the shop's OAuth credentials using Shopify's native refresh-token API.
       #
-      # Uses a database row lock to prevent concurrent refresh attempts from
-      # exchanging the same refresh token. Shopify rotates both tokens on every
-      # successful refresh, so the replacement pair is persisted together.
+      # Uses a database row lock to prevent concurrent refresh attempts from exchanging
+      # the same refresh token. Shopify rotates both tokens on every successful refresh,
+      # so the replacement credentials are persisted together.
       #
       # @return [Shop] The shop with its refreshed OAuth credentials.
-      # @raise [RuntimeError] If the refresh token is missing, expired, or Shopify rejects the request.
+      # @raise [RuntimeError] If the refresh token is missing or expired.
       def refresh_access_token
         with_lock do
           # Another process may have refreshed the token while this process waited.
@@ -188,67 +184,16 @@ module XEngine
             raise "Shopify refresh token has expired; the shop must be re-authorized."
           end
 
-          client = XEngine::Application["shopify"]
-
-          raise "Shopify API key is not configured." if client.config.api_key.blank?
-          raise "Shopify API secret is not configured." if client.config.api_secret.blank?
-
-          uri = URI::HTTPS.build(
-            host: myshopify_domain,
-            path: "/admin/oauth/access_token"
+          session = ShopifyAPI::Auth::RefreshToken.refresh_access_token(
+            shop: shopify_domain,
+            refresh_token: refresh_token
           )
 
-          params = {
-            client_id: client.config.api_key,
-            client_secret: client.config.api_secret,
-            grant_type: "refresh_token",
-            refresh_token: refresh_token
-          }
-
-          response = Net::HTTP.start(
-            uri.host,
-            uri.port,
-            use_ssl: true,
-            open_timeout: 5,
-            read_timeout: 15
-          ) do |http|
-            request = Net::HTTP::Post.new(uri)
-            request["Content-Type"] = "application/x-www-form-urlencoded"
-            request["Accept"] = "application/json"
-            request.body = URI.encode_www_form(params)
-
-            http.request(request)
-          end
-
-          payload = begin
-            JSON.parse(response.body)
-          rescue JSON::ParserError
-            raise "Shopify returned an invalid token response (HTTP #{response.code})."
-          end
-
-          unless response.is_a?(Net::HTTPSuccess)
-            error = payload["error_description"] || payload["error"] || response.message
-            raise "Shopify token refresh failed (HTTP #{response.code}): #{error}"
-          end
-
-          access_expires_in = Integer(payload.fetch("expires_in"))
-          refresh_expires_in = Integer(payload.fetch("refresh_token_expires_in"))
-
-          new_access_token = payload.fetch("access_token")
-          new_refresh_token = payload.fetch("refresh_token")
-
-          unless new_access_token.present? &&
-                 new_refresh_token.present? &&
-                 access_expires_in.positive? &&
-                 refresh_expires_in.positive?
-            raise "Shopify returned incomplete or invalid token credentials."
-          end
-
           update!(
-            access_token: new_access_token,
-            access_token_expires_at: Time.current + access_expires_in.seconds,
-            refresh_token: new_refresh_token,
-            refresh_token_expires_at: Time.current + refresh_expires_in.seconds
+            access_token: session.access_token,
+            access_token_expires_at: session.expires,
+            refresh_token: session.refresh_token,
+            refresh_token_expires_at: session.refresh_token_expires
           )
 
           clear_graphql_client!
