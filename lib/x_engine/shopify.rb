@@ -80,8 +80,8 @@ module XEngine
         "graphql"                    => "GraphQL",
         "gid"                        => "GID",
         "hmac"                       => "HMAC",
-        "has_graphql_representation" => "HasGraphQLRepresentation",
-        "hmac_verifier"              => "HMACVerifier"
+        "hmac_verifier"              => "HMACVerifier",
+        "graphql_executable"         => "GraphQLExecutable"
       )
 
       # Register the various directories required for components
@@ -104,8 +104,7 @@ module XEngine
 
       # Collapse nested data mapping models into flat namespaces
       app.autoloader.collapse(
-        File.join(ROOT, "lib/x_engine/shopify/models"),
-        File.join(ROOT, "lib/x_engine/shopify/models/concerns")
+        File.join(ROOT, "lib/x_engine/shopify/models")
       )
     end
   end
