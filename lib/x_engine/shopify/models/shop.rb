@@ -88,8 +88,8 @@ module XEngine
                inverse_of: :shop,
                dependent: :destroy
 
-      has_many :webhook_subscriptions,
-               class_name: "XEngine::Shopify::WebhookSubscription",
+      has_many :event_subscriptions,
+               class_name: "XEngine::Shopify::EventSubscription",
                inverse_of: :shop,
                dependent: :destroy
 
