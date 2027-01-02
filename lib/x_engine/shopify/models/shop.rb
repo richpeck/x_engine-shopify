@@ -115,6 +115,14 @@ module XEngine
       validates :myshopify_domain, presence: true, uniqueness: true
 
       # =========================================================================
+      # Scopes
+      # =========================================================================
+
+      scope :installed,   -> { where.not(installed_at: nil) }
+      scope :uninstalled, -> { where.not(uninstalled_at: nil) }
+      scope :active,      -> { installed.where(uninstalled_at: nil) }
+
+      # =========================================================================
       # API Client & Session Interface
       # =========================================================================
 
