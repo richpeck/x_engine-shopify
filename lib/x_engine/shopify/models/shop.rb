@@ -33,8 +33,8 @@ module XEngine
     # == Key Architectural Responsibilities
     # * *OAuth Lifecycle:* Manages shop-specific access and refresh tokens, including
     #   token expiry and refresh-token rotation.
-    # * *API Client Factory:* Encapsulates session generation and memoized access to REST
-    #   and GraphQL Admin API clients.
+    # * *API Client Factory:* Encapsulates session generation and memoized access to the
+    #   GraphQL Admin API client.
     # * *GraphQL Hydration Integration:* Declares field mappings consumed by
     #   +HasGraphQLRepresentation+ for automated remote metadata synchronization.
     #
@@ -148,25 +148,11 @@ module XEngine
         )
       end
 
-      # Returns an instance-level REST Admin API Client initialized for this specific store context.
-      #
-      # Client construction is memoized per model instance to prevent redundant session initializations
-      # during iterative processing loops.
-      #
-      # @return [ShopifyAPI::Clients::Rest::Admin] The initialized REST Admin API client instance.
-      def rest_client
-        @rest_client ||= ShopifyAPI::Clients::Rest::Admin.new(
-          session: to_shopify_session
-        )
-      end
-
-      # Resets memoized API client instances forcing session re-initialization on subsequent calls
-      # (e.g. after OAuth access token refreshes).
+      # Resets the memoized GraphQL client after OAuth access token refreshes.
       #
       # @return [void]
-      def clear_api_clients!
+      def clear_graphql_client!
         @graphql_client = nil
-        @rest_client    = nil
       end
 
       # =========================================================================
@@ -265,7 +251,7 @@ module XEngine
             refresh_token_expires_at: Time.current + refresh_expires_in.seconds
           )
 
-          clear_api_clients!
+          clear_graphql_client!
         end
 
         self
